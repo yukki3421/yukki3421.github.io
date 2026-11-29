@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 670" width="720" height="670" role="img" aria-labelledby="title description">
+  <title id="title">BCP 的一轮 GRPO 训练</title>
+  <desc id="description">同一个开局采样八条轨迹。七条自适应轨迹保存每次选择的输入、长度和旧概率。八条轨迹的奖励用于计算组内优势。训练时，当前 BCP 给同一选择重算概率，得到概率比并更新权重。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#60777b"/>
+    </marker>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; text-anchor: middle; }
+      .title { font-size: 25px; font-weight: 700; fill: #153e3b; }
+      .body { font-size: 20px; fill: #334b55; }
+      .arrow { fill: none; stroke: #60777b; stroke-width: 2.5; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="720" height="670" rx="24" fill="#f3f6f5"/>
+
+  <rect x="36" y="28" width="648" height="94" rx="16" fill="#dcefe9" stroke="#6b9b91"/>
+  <text class="title" x="360" y="67">从同一个开局采样 8 局</text>
+  <text class="body" x="360" y="99">7 局用 BCP 选长度，1 局按固定间隔重规划</text>
+
+  <path class="arrow" d="M 360 123 V 144 H 191 V 168"/>
+  <path class="arrow" d="M 360 144 H 529 V 168"/>
+
+  <rect x="36" y="174" width="310" height="120" rx="16" fill="#fff" stroke="#89a5a1"/>
+  <text class="title" x="191" y="213">保存每次选择</text>
+  <text class="body" x="191" y="245">输入、选中的长度</text>
+  <text class="body" x="191" y="273">以及采样时的概率</text>
+
+  <rect x="374" y="174" width="310" height="120" rx="16" fill="#fff" stroke="#89a5a1"/>
+  <text class="title" x="529" y="213">计算每局的优势</text>
+  <text class="body" x="529" y="245">比较同组 8 局的奖励</text>
+  <text class="body" x="529" y="273">同一局的选择共用优势</text>
+
+  <path class="arrow" d="M 191 295 V 320 H 360 V 343"/>
+  <path d="M 529 295 V 320 H 360" fill="none" stroke="#60777b" stroke-width="2.5"/>
+
+  <rect x="36" y="349" width="648" height="122" rx="16" fill="#e5edf6" stroke="#869eb7"/>
+  <text class="title" x="360" y="389">用当前 BCP 更新权重</text>
+  <text class="body" x="360" y="421">给同一选择重算概率，新概率 ÷ 旧概率得到 r</text>
+  <text class="body" x="360" y="449">用概率比和优势计算损失，反向传播</text>
+
+  <path class="arrow" d="M 360 472 V 498"/>
+
+  <rect x="36" y="504" width="648" height="136" rx="16" fill="#fff" stroke="#89a5a1"/>
+  <text class="title" x="360" y="545">复用当前数据，再收集下一批</text>
+  <text class="body" x="360" y="581">复用现有记录时，分母固定为当时的采样概率</text>
+  <text class="body" x="360" y="610">下一批由更新后的 BCP 采样，重新记录概率</text>
+</svg>
