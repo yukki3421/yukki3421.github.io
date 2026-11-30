@@ -1,0 +1,15 @@
+<nav class="paper-topics" aria-label="论文主题">
+  <ul>
+    {{- range site.Data.papers }}
+    <li>
+      <a href="{{ $ }}#{{ .id }}">
+        <span class="paper-topic-label">
+          <strong>{{ .title }}</strong>
+          <span>{{ len .papers }} 篇</span>
+        </span>
+        <span class="paper-topic-focus">{{ .focus }}</span>
+      </a>
+    </li>
+    {{- end }}
+  </ul>
+</nav>

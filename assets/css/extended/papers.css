@@ -1,0 +1,229 @@
+.paper-home,
+.paper-overview {
+    --paper-accent: #126962;
+    --paper-tint: color-mix(in srgb, var(--paper-accent) 7%, var(--entry));
+    --paper-line: color-mix(in srgb, var(--tertiary), var(--entry) 35%);
+}
+
+[data-theme="dark"] :is(.paper-home, .paper-overview) {
+    --paper-accent: #96d7cc;
+}
+
+.paper-topic-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-block-end: 0.85rem;
+}
+
+.paper-topic-heading a,
+.paper-table a {
+    color: var(--paper-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.paper-topic-heading a {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.paper-topics ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin: 0;
+    list-style: none;
+}
+
+.paper-topics a {
+    display: block;
+    height: 100%;
+    padding: 0.8rem 1rem;
+    background: var(--entry);
+    border: 1px solid var(--paper-line);
+    border-radius: var(--radius);
+}
+
+.paper-topics a:hover,
+.paper-topics a:focus-visible {
+    background: var(--paper-tint);
+    border-color: var(--paper-accent);
+}
+
+.paper-topic-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 0.65rem;
+    font-size: 1rem;
+}
+
+.paper-topic-label span,
+.paper-topic-focus {
+    color: var(--secondary);
+    font-size: 0.875rem;
+}
+
+.paper-topic-focus {
+    display: block;
+    margin-block-start: 0.15rem;
+}
+
+.main:has(> .paper-overview) {
+    max-width: 72rem;
+}
+
+.paper-overview-intro {
+    max-width: 48rem;
+    margin-block: 0.75rem 1.25rem;
+    color: var(--secondary);
+    font-size: 1rem;
+}
+
+.paper-topic {
+    margin-block-start: 2.75rem;
+    scroll-margin-block-start: var(--gap);
+}
+
+.paper-topic-heading h2 {
+    font-size: clamp(1.35rem, 3vw, 1.75rem);
+}
+
+.paper-direction {
+    margin-block-end: 1rem;
+    padding: 0.85rem 1rem;
+    background: var(--paper-tint);
+    border-inline-start: 3px solid var(--paper-accent);
+    border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.paper-direction h3 {
+    margin-block-end: 0.35rem;
+    color: var(--paper-accent);
+    font-size: 0.875rem;
+}
+
+.paper-direction p {
+    font-size: 1rem;
+}
+
+.paper-table {
+    display: table;
+    width: 100%;
+    border: 1px solid var(--paper-line);
+    border-spacing: 0;
+    border-radius: var(--radius);
+    background: var(--entry);
+    font-size: 1rem;
+}
+
+.paper-table :is(th, td) {
+    padding: 0.8rem;
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.paper-table thead th {
+    font-size: 0.875rem;
+}
+
+.paper-table thead th:nth-child(1) {
+    width: 17%;
+}
+
+.paper-table thead th:nth-child(2) {
+    width: 22%;
+}
+
+.paper-table thead th:nth-child(3) {
+    width: 29%;
+}
+
+.paper-table tbody :is(th, td) {
+    border-block-start: 1px solid var(--paper-line);
+}
+
+.paper-table-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+}
+
+.paper-table-title span,
+.paper-note-links {
+    color: var(--secondary);
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+.paper-note-links {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0.3rem 0 0;
+    list-style: none;
+}
+
+.paper-cell-label {
+    display: none;
+}
+
+@media (min-width: 57rem) {
+    .paper-topics ul {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 48rem) {
+    .paper-table,
+    .paper-table tbody {
+        display: block;
+        border: 0;
+        background: transparent;
+    }
+
+    .paper-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .paper-table tbody tr {
+        display: grid;
+        margin-block-end: 0.65rem;
+        padding: 0.85rem 1rem;
+        background: var(--entry);
+        border: 1px solid var(--paper-line);
+        border-radius: var(--radius);
+    }
+
+    .paper-table tbody :is(th, td) {
+        display: block;
+        padding: 0;
+        border: 0;
+    }
+
+    .paper-table tbody td {
+        margin-block-start: 0.65rem;
+    }
+
+    .paper-cell-label {
+        display: block;
+        color: var(--secondary);
+        font-size: 0.875rem;
+        font-weight: 600;
+    }
+}
+
+@media (max-width: 34rem) {
+    .paper-topics ul {
+        grid-template-columns: 1fr;
+    }
+}

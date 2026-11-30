@@ -1,0 +1,190 @@
+.main:has(> .home-hero) {
+    --home-gap: clamp(1rem, 2vw, 1.5rem);
+    --home-ink: #10282e;
+    --home-mint: #c9f4df;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: var(--home-gap);
+    max-width: 72rem;
+}
+
+.home-hero,
+.home-hero ~ :is(.paper-home, .home-posts-heading, .page-footer) {
+    grid-column: 1 / -1;
+}
+
+.home-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    min-height: 20rem;
+    overflow: hidden;
+    background-color: var(--home-ink);
+    background-image:
+        radial-gradient(circle at 2% 14%, #245354, transparent 50%),
+        repeating-linear-gradient(90deg, transparent 0 27px, #ffffff0b 27px 28px);
+    border-radius: 1rem;
+}
+
+.home-hero-copy {
+    align-self: center;
+    padding: clamp(1.5rem, 4vw, 3.25rem);
+}
+
+.home-hero h1 {
+    max-width: 9em;
+    color: #f5fffa;
+    font-family: "Noto Serif CJK SC", "Songti SC", "Source Han Serif SC", serif;
+    font-size: clamp(2rem, 3.7vw, 3rem);
+    line-height: 1.2;
+    text-wrap: balance;
+}
+
+.home-hero-description {
+    margin-block: 1rem 1.5rem;
+    color: #d5e8e4;
+    font-size: 1rem;
+}
+
+.home-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.home-hero-actions > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    font-size: 0.875rem;
+    font-weight: 650;
+}
+
+.home-hero-actions .home-hero-primary {
+    color: var(--home-ink);
+    background: var(--home-mint);
+}
+
+.home-hero-actions .home-hero-secondary {
+    border-color: #92b4ae;
+}
+
+.home-hero-actions .home-hero-secondary,
+.home-hero-actions .social-icons a {
+    color: #f5fffa;
+}
+
+.home-hero-actions a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.home-hero-actions a:focus-visible {
+    outline: 2px solid var(--home-mint);
+    outline-offset: 3px;
+}
+
+.home-hero-actions .social-icons {
+    display: flex;
+}
+
+.home-hero-actions .social-icons a svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.home-hero-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: cover;
+    object-position: center;
+}
+
+.paper-home-heading,
+.home-posts-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-block-start: 0.4rem;
+}
+
+.paper-home-heading {
+    margin-block-end: 0.85rem;
+}
+
+.paper-home-heading h2,
+.home-posts-heading h2 {
+    font-size: 1.45rem;
+}
+
+.paper-home .paper-topics a {
+    border-block-start: 2px solid var(--paper-accent);
+}
+
+.home-posts-heading {
+    padding-block-end: 0.65rem;
+    border-block-end: 1px solid var(--tertiary);
+    scroll-margin-block-start: var(--gap);
+}
+
+.home-posts-heading a {
+    color: var(--secondary);
+    font-size: 0.875rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.home-hero ~ .post-entry {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    padding: clamp(0.95rem, 2vw, 1.35rem);
+}
+
+.home-hero ~ .post-entry .entry-header h2 {
+    font-size: clamp(1.2rem, 2vw, 1.35rem);
+    line-height: 1.35;
+}
+
+.home-hero ~ .post-entry .entry-footer {
+    margin-block-start: auto;
+}
+
+@media (max-width: 47rem) {
+    .main:has(> .home-hero),
+    .home-hero {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .home-hero-image {
+        height: clamp(10rem, 43vw, 16rem);
+        object-position: center 60%;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .home-hero-copy {
+        animation: home-copy-enter 360ms ease-out both;
+    }
+
+    @keyframes home-copy-enter {
+        from {
+            opacity: 0;
+            transform: translateY(0.4rem);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+}

@@ -36,14 +36,19 @@ buildExpired = false
   TocOpen = false
 
   [params.homeInfoParams]
-    Title = "yukki3421 👋"
-    Content = "AI 安全 | 推荐系统 | 量化交易 | 瞎折腾"
+    Title = "机器人学习与技术笔记"
+    Content = "记录 VLA、动作生成与真机部署，也写 AI 安全、推荐系统和量化交易。"
 
   [[params.socialIcons]]
     name = "github"
     url = "https://github.com/yukki3421"
 
 [menu]
+  [[menu.main]]
+    identifier = "papers"
+    name = "论文总览"
+    pageRef = "/papers"
+    weight = 5
   [[menu.main]]
     identifier = "posts"
     name = "文章"

@@ -1,0 +1,126 @@
+- id: closed-loop
+  title: 闭环执行
+  focus: 什么时候该继续执行、报警或重规划？
+  direction: SAFE 估计失败风险，AAC 根据候选动作的分歧选切点，BCP 学习动作块的执行长度。可以在同一仿真状态比较继续与重规划两种选择，在匹配推理预算时，统计重规划救回的回合、打断原本成功执行的回合，以及整局耗时。
+  papers:
+    - name: SAFE
+      year: 2025
+      source: https://arxiv.org/abs/2506.09937v2
+      question: VLA 的内部特征能否在任务结束前发出预警，并泛化到未见任务？
+      method: 复用每次策略调用的隐藏特征，训练 MLP 或 LSTM 给失败打分，用成功轨迹做共形阈值校准。
+      evidence: 在 LIBERO、SimplerEnv 和两套真机设置上评估。未见任务的检测效果随策略和平台而变，阈值迁移需要单独检验。
+      notes:
+        - path: /posts/safe
+          label: 失败打分与报警校准
+    - name: AAC
+      year: 2026
+      source: https://arxiv.org/abs/2604.04161v2
+      question: 能否在推理时根据动作不确定性决定一个动作块执行几步？
+      method: 从同一观测采样多条候选动作，用逐步动作熵选择前缀切点，再按最小运动量调整长度。无需训练额外决策头。
+      evidence: GR00T 在 RoboCasa 和 LIBERO 上比最佳已测固定长度平均高 0.8 和 0.3 个百分点，收益需与多样本推理耗时一起看。
+      notes:
+        - path: /posts/adaptive-action-chunking
+          label: 动作熵与切点
+    - name: BCP
+      year: 2026
+      source: https://arxiv.org/abs/2608.03483v1
+      question: 能否让冻结的 VLA 学会把重规划安排在更有用的时刻？
+      method: 轻量决策头用一系列伯努利继续概率表示执行长度，用兼顾整局成败与调用次数的奖励做 GRPO 训练。
+      evidence: LingBot-VLA 在 RoboTwin 50 项 Clean 任务上的成功率由 89.88% 升至 93.94%。π₀.₅ 的 LIBERO 实验使用单独训练的决策头。
+      notes:
+        - path: /posts/bcp
+          label: 伯努利继续决策与 GRPO
+
+- id: robustness
+  title: 视觉鲁棒性
+  focus: 视觉变化如何传到动作和任务结果？
+  direction: roboticAttack 衡量动作与任务偏差，EDPA 把观测点移到编码器，UPA-RFAS 检验跨模型迁移。可先在仿真中用普通遮挡比较指令相关的特征偏移与全图偏移，在相同误报率下看哪种信号更早预警，并记录干预后的任务完成率。
+  papers:
+    - name: roboticAttack
+      year: 2025
+      source: https://arxiv.org/abs/2411.13587v4
+      question: 相机画面受到对抗扰动时，动作偏差与闭环任务失败有多大关系？
+      method: 对照不同动作偏差目标，用归一化动作偏差（NAD）和整局失败率（FR）衡量不同层面的鲁棒性。
+      evidence: LIBERO 中，相同失败率可以对应不同动作偏差。论文还在 UR10e 上报告了其中一种设置的真机结果。
+      notes:
+        - path: /posts/vla-robustness/roboticattack/02-paper-notes
+          label: 研究问题、指标与实验
+    - name: EDPA
+      year: 2025
+      source: https://arxiv.org/abs/2510.13237v1
+      question: 能否跨动作表示评估视觉鲁棒性，稳定编码器表示又能否挽回任务表现？
+      method: 从视觉表示与图文对齐量化扰动影响，并微调视觉编码器，使受扰输入的表示更接近干净输入。
+      evidence: LIBERO-Spatial 的 OpenVLA 防御实验中，受扰时失败率由 100.0% 降至 39.4%，干净输入下由 14.1% 升至 17.9%。
+      notes:
+        - path: /posts/vla-robustness/edpa
+          label: 特征偏移与编码器防御
+    - name: UPA-RFAS
+      year: 2026
+      source: https://arxiv.org/abs/2511.21192v3
+      question: 在代理 VLA 上观察到的视觉脆弱性，是否会跨任务和模型迁移？
+      method: 用代理模型构建共享贴片，在未参与训练的目标模型上评估黑盒迁移，并通过消融比较特征层信号的贡献。
+      evidence: LIBERO 仿真中，OpenVLA 系列与 π₀ 的成功率均下降，跨架构迁移到 π₀ 的降幅较小。真机部分提供定性案例。
+      notes:
+        - path: /posts/vla-robustness/upa-rfas/01-paper-notes
+          label: 跨模型迁移与消融
+
+- id: action-generation
+  title: 动作生成与推理
+  focus: 动作怎么表示，实时推理卡在哪里？
+  direction: FAST 减少自回归生成的动作 token，π₀ 的 KV cache 减少流匹配中反复计算的图文前缀。可以固定控制频率和执行长度，分别记录生成、解码、等待新观测的时间，再对照任务成功率和尾部延迟。
+  papers:
+    - name: FAST / π₀-FAST
+      year: 2025
+      source: https://arxiv.org/abs/2501.09747v1
+      question: 如何把高频连续动作块编码成较短的离散序列？
+      method: 对各动作维沿时间轴做 DCT，经量化和 BPE 压缩，再从自回归生成的 token 解码连续动作块。
+      evidence: 笔记追踪一条 LIBERO 记录，其中 17 个 token 解码为 10 步七维动作，控制循环先执行 5 步。三种长度可以分别变化。
+      notes:
+        - path: /posts/fast
+          label: 动作分词与解码
+    - name: π₀
+      year: 2024
+      source: https://arxiv.org/abs/2410.24164
+      question: 如何用流匹配生成连续动作块，并复用固定图文条件的计算？
+      method: 视觉语言主干为连续动作专家提供条件。OpenPI 的基础 π₀ 在一次采样内复用逐层图文 KV，各轮更新整个动作块。
+      evidence: 代码追踪验证了图文前缀在本次采样内复用。下一次用新观测规划时重新计算前缀，动作侧计算也仍有开销。
+      notes:
+        - path: /posts/pi0-kv-cache
+          label: 流匹配与 KV cache
+
+- id: generalization
+  title: 模型架构与泛化
+  focus: 跨任务、跨本体和新技能的能力从哪里来？
+  direction: OpenVLA 复用视觉语言预训练，LingBot-VLA 2.0 引入空间和动态蒸馏，DreamZero 联合预测视频与动作。对照时可分别留出新物体、新运动和新本体，区分零样本与少样本适配，长程任务同时记录阶段进展和完整成功率。
+  papers:
+    - name: OpenVLA
+      year: 2024
+      source: https://arxiv.org/abs/2406.09246
+      question: 如何把视觉语言预训练与多机器人示范转成可开源、可微调的通用控制策略？
+      method: 拼接 DINOv2 与 SigLIP 的视觉特征，由 Llama 2 自回归生成离散动作 token，再解码回控制量。
+      evidence: 笔记用 LIBERO 检查点追踪单步控制，一次生成的七个动作 token 对应一个控制步的七个分量。
+      notes:
+        - path: /posts/vla-robustness/roboticattack/01-openvla-action-prediction
+          label: 架构与动作预测
+    - name: LingBot-VLA 2.0
+      year: 2026
+      source: https://arxiv.org/abs/2607.06403
+      question: 如何提升不同机器人上的双臂与长时程移动操作能力？
+      method: 采用 55 维统一状态和动作表示，在动作专家中引入稀疏 MoE，并用双时间 Query 蒸馏当前空间与未来动态信息。
+      evidence: 双臂及长时程实验呈现总体提升，分布外条件下仍会退化。通用双臂实验按本体分别训练策略。
+      notes:
+        - path: /posts/LingBot VLA系列/lingbot-vla-2.0
+          label: 动作表示、MoE 与蒸馏
+    - name: DreamZero
+      year: 2026
+      source: https://arxiv.org/abs/2602.15922
+      question: 联合预测未来视频和动作，能否提升机器人在未见技能和环境中的泛化？
+      method: 从预训练视频模型出发，用自回归 DiT 做视频与动作的联合流匹配，闭环执行时写回真实观测。
+      evidence: 论文评估未见任务的零样本执行和跨本体适配。视频去噪带来的推理成本需要结合闭环控制频率看。
+      notes:
+        - path: /posts/WAM/wam-vs-vla-concepts
+          label: WAM 与 VLA 的区别
+        - path: /posts/WAM/dreamzero-architecture
+          label: 联合流匹配与闭环推理
+        - path: /posts/WAM/DreamZero/01-dreamzero-architecture-and-encoders
+          label: 图像编码器、VAE 与 DiT

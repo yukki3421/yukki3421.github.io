@@ -30,6 +30,10 @@ git commit -m "新文章：xxx"
 git push   # CI 自动构建部署
 ```
 
+## 更新论文总览
+
+论文笔记发布后，在 `data/papers.yaml` 的对应主题下添加研究问题、方法、证据与笔记链接。相同论文的补充文章可追加到该条目的 `notes`。`path` 填 Hugo 内容路径，例如 `/posts/safe`。首页主题导航和 `/papers/` 对照表共用这份数据。
+
 ## 目录结构
 
 ```

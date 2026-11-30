@@ -1,0 +1,35 @@
+{{- $overview := site.GetPage "/papers" }}
+{{- with site.Params.homeInfoParams }}
+<header class="home-hero">
+  <div class="home-hero-copy">
+    <h1>{{ .Title | markdownify }}</h1>
+    <div class="home-hero-description">
+      {{ .Content | $.Page.RenderString (dict "display" "block") }}
+    </div>
+    <div class="home-hero-actions">
+      {{- with $overview }}
+      <a class="home-hero-primary" href="{{ .RelPermalink }}">查看论文总览</a>
+      {{- end }}
+      <a class="home-hero-secondary" href="#latest-posts">最新文章</a>
+      {{ partial "social_icons.html" (dict "align" .AlignSocialIconsTo) }}
+    </div>
+  </div>
+  <img class="home-hero-image" src="{{ "images/home-robotics.webp" | relURL }}"
+    width="1200" height="675" alt="实验台上，两台桌面机械臂中的一台正夹起橙色方块"
+    fetchpriority="high">
+</header>
+{{- end }}
+{{- with $overview }}
+<section class="paper-home" aria-labelledby="paper-home-title">
+  <header class="paper-home-heading">
+    <h2 id="paper-home-title">论文阅读导航</h2>
+  </header>
+  {{ partial "paper_topics.html" .RelPermalink }}
+</section>
+{{- end }}
+<header class="home-posts-heading" id="latest-posts">
+  <h2>最新文章</h2>
+  {{- with site.GetPage "/posts" }}
+  <a href="{{ .RelPermalink }}">全部文章</a>
+  {{- end }}
+</header>

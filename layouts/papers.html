@@ -1,0 +1,52 @@
+{{- define "main" }}
+<article class="paper-overview">
+  <header class="page-header" id="paper-topics">
+    <h1>{{ .Title }}</h1>
+    <div class="paper-overview-intro">{{ .Content }}</div>
+  </header>
+  {{ partial "paper_topics.html" "" }}
+
+  {{- range site.Data.papers }}
+  <section class="paper-topic" id="{{ .id }}" aria-labelledby="{{ .id }}-title">
+    <header class="paper-topic-heading">
+      <h2 id="{{ .id }}-title">{{ .title }}</h2>
+      <a href="#paper-topics">返回主题导航</a>
+    </header>
+    <div class="paper-direction">
+      <h3>可验证的研究思路</h3>
+      <p>{{ .direction }}</p>
+    </div>
+    <table class="paper-table" role="table" aria-labelledby="{{ .id }}-title">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">论文</th>
+          <th scope="col" role="columnheader">研究问题</th>
+          <th scope="col" role="columnheader">核心方法</th>
+          <th scope="col" role="columnheader">证据与边界</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {{- range .papers }}
+        <tr role="row">
+          <th scope="row" role="rowheader">
+            <div class="paper-table-title">
+              <a href="{{ .source }}">{{ .name }}</a>
+              <span>{{ .year }}</span>
+            </div>
+            <ul class="paper-note-links" aria-label="{{ .name }} 阅读笔记">
+              {{- range .notes }}
+              <li><a href="{{ relref site.Home .path }}">{{ .label }}</a></li>
+              {{- end }}
+            </ul>
+          </th>
+          <td role="cell"><span class="paper-cell-label" aria-hidden="true">研究问题</span>{{ .question }}</td>
+          <td role="cell"><span class="paper-cell-label" aria-hidden="true">核心方法</span>{{ .method }}</td>
+          <td role="cell"><span class="paper-cell-label" aria-hidden="true">证据与边界</span>{{ .evidence }}</td>
+        </tr>
+        {{- end }}
+      </tbody>
+    </table>
+  </section>
+  {{- end }}
+</article>
+{{- end }}
