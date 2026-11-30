@@ -59,7 +59,15 @@ t-SNE 尽量在二维图里保留高维向量的近邻关系。图 1 用来提�
 
 *图 2 · 从左往右看，每次策略调用提取一个向量，任选一种打分器得到分数，再用校准好的阈值判断是否报警。* [原图与图注](https://arxiv.org/html/2506.09937v2#S4.F2)
 
-**先把一次策略调用的特征压成一个向量。** π₀-FAST 的 `pre_logits` 样例为 `[17, 2048]`，沿生成 token 取平均得到 `[2048]`。标准 π₀ 用 flow matching 生成动作。它每次调用默认做 10 次欧拉更新，仓库样例保存速度场投影之前的 action expert 隐藏状态 `pre_velocity`，形状是 `[10, 50, 1024]`。如果沿 50 个未来动作位置和 10 次积分都取平均，就得到 `[1024]`。二者都在**一次策略调用结束后更新一个分数**。论文也比较了取首步、末步与拼接等聚合方式。 [论文附录 B.1](https://arxiv.org/html/2506.09937v2#A2.SS1) · [π₀-FAST 特征加载](https://github.com/vla-safe/SAFE/blob/main/failure_prob/data/pizero_fast.py#L146) · [标准 π₀ 特征加载](https://github.com/vla-safe/SAFE/blob/main/failure_prob/data/pizero.py#L69)
+**SAFE 取 VLA 最后一层、进入输出投影前的隐藏状态。** 对生成离散 token 的模型，取预测 token 时的隐藏向量。对 flow matching 策略，取 action expert 投影到速度场前的向量。 [论文附录 B.1](https://arxiv.org/html/2506.09937v2#A2.SS1)
+
+| VLA | 取特征的位置 | 一次策略调用怎样变成一个向量 |
+| --- | --- | --- |
+| **π₀-FAST** | 基础配置取 `pre_logits`，即 PaliGemma 最后一次 RMS 归一化之后、词表投影之前。 | 样例为 `[17, 2048]`。沿 17 个生成位置取平均，得到 `[2048]`。 |
+| **标准 π₀** | `pre_velocity`，即 action expert 的输出投影层之前的隐藏状态。 | 样例为 `[10, 50, 1024]`，对应 10 次欧拉更新、50 个未来动作位置。沿前两维分别取平均，得到 `[1024]`。 |
+| **OpenVLA** | 预测动作 token 时，最后一层的词表投影前特征。 | 仓库基础配置取最后一个已保存的 token 位置，得到一个特征向量。 |
+
+这些聚合方式是仓库的基础配置，论文还比较了取首个、末个、平均和首末拼接等选项。**聚合完成后，每次策略调用只给 SAFE 一个输入向量。** 例如 π₀-FAST 这轮生成 17 个 token，SAFE 最终打的是这轮的一个分数。 [π₀-FAST 加载代码](https://github.com/vla-safe/SAFE/blob/main/failure_prob/data/pizero_fast.py#L146) · [标准 π₀ 加载代码](https://github.com/vla-safe/SAFE/blob/main/failure_prob/data/pizero.py#L69) · [OpenVLA 配置](https://github.com/vla-safe/SAFE/blob/main/failure_prob/conf/__init__.py#L48)
 
 一局有 `T` 次调用，每次得到 `D` 维向量，按顺序堆起来是 `[T, D]`。批量训练时，较短的轨迹补齐并用 mask 标记有效步，模型输入是 `[B, T, D]`，两个版本都输出 `[B, T, 1]`。 [批量数据](https://github.com/vla-safe/SAFE/blob/main/failure_prob/data/utils.py#L182)
 
@@ -103,11 +111,80 @@ $$
 
 ## 5 实验｜基准、对照和指标
 
+### 5.1 仿真与真机设置
+
 ![SAFE 原论文图 3。左侧是真机 Franka 和 WidowX 的相机与机械臂布局，右侧是任务执行画面。](./paper-figure-3.png)
 
 *图 3 · 真机实验设置。上方是 π₀-FAST + Franka，下方是 OpenVLA + WidowX。右侧展示两套装置的操作过程。* [原图与图注](https://arxiv.org/html/2506.09937v2#S5.F3)
 
-仿真包含 OpenVLA、π₀-FAST、π₀ 在 LIBERO-10 的实验，以及复现版 π₀* 在 SimplerEnv 的实验。对照方法用 token 不确定性、成功与失败特征的距离，或者 STAC 等动作一致性指标来打分。作者用两套指标分别看**分数能否区分成败**和**设定阈值后报警是否可用**。 [论文 §5](https://arxiv.org/html/2506.09937v2#S5)
+仿真包含 OpenVLA、π₀-FAST、π₀ 在 LIBERO-10 的实验，以及复现版 π₀* 在 SimplerEnv 的实验。**表 1 的每一行都是一个独立的打分方案**。SAFE-MLP 和 SAFE-LSTM 是作者提出的两种方案，其余行是比较对象，包含已有失败检测方法和作者从不确定性估计等领域适配过来的指标。 [论文 §5.1](https://arxiv.org/html/2506.09937v2#S5.SS1)
+
+### 5.2–5.3 每一种对照方法怎样打分
+
+表 1 的方法用到三类信号。以 π₀-FAST 为例，**隐藏向量**取自词表投影之前，**token 概率**来自词表投影后的 logits 经 softmax 转换，**连续动作块**则是 FAST 解码的结果。 [论文 §5.2–5.3](https://arxiv.org/html/2506.09937v2#S5.SS2)
+
+| 方法组 | 实际拿什么打分 |
+| --- | --- |
+| **Token Unc.** | 用候选 token 的概率计算负对数概率或熵。 |
+| **Embed. Distr.** | 主要用 **VLA 隐藏向量**，跟训练集中成功和失败的特征比较。仓库里的 RND 还会读本轮的动作块。 |
+| **Sample Consist.** | 用**同一个观测下采样的 10 份动作**，看这些动作之间有多大分歧。 |
+| **Action Consist.** | 用**前后两轮预测的动作块**，比较它们对同一段未来时间的预测。STAC 每轮用 10 份，STAC-Single 每轮用 1 份。 |
+| **SAFE** | 用**最终输出投影前的隐藏向量**，交给训练好的 MLP 或 LSTM 打分。 |
+
+#### Token Unc.｜看一轮里生成 token 时有多犹豫
+
+对于一个生成位置，方法可以看**选中 token 的概率 `p`**，也可以看**全部候选 token 的概率分布**。前者用 `−ln(p)` 作为不确定性，后者用熵 `−Σ p · ln(p)`。然后沿本轮的所有生成位置取最大值或平均值。 [论文 §5.2](https://arxiv.org/html/2506.09937v2#S5.SS2) · [token 指标代码](https://github.com/vla-safe/SAFE/blob/main/failure_prob/utils/failure_metrics.py#L173)
+
+| 表 1 行名 | 这一轮的失败分数 |
+| --- | --- |
+| **Max prob.** | 取各位置 `−ln(p)` 的最大值，也就是看模型最没把握的那个已选 token。 |
+| **Avg prob.** | 取各位置 `−ln(p)` 的平均值，看整串输出对模型来说有多意外。 |
+| **Max entropy** | 先对每个位置的全部候选概率算熵，再取各位置中最大的熵。 |
+| **Avg entropy** | 把各位置的熵取平均，看整轮的候选概率整体有多分散。 |
+
+例如，这轮依次生成 3 个 token，三次选中的概率是 `0.90、0.40、0.80`。负对数分别是 `0.105、0.916、0.223`，所以 **Max prob. 是 0.916，Avg prob. 是 0.415**。如果三处的候选分布分别为 `[0.90, 0.05, 0.05]`、`[0.40, 0.35, 0.25]`、`[0.80, 0.10, 0.10]`，各处的熵约为 `0.394、1.081、0.639`，所以 **Max entropy 是 1.081，Avg entropy 是 0.705**。这四种方法**各自为这一轮输出一个原始失败分数**。标准 π₀ 和 π₀* 输出连续动作，因此表里这四行在对应列用短横线标记。 [论文附录 B.3](https://arxiv.org/html/2506.09937v2#A2.SS3)
+
+#### Embed. Distr.｜比较当前隐藏向量有多像成功或失败
+
+训练集的特征按整局成败分成两套参考。对于距离类基线，基本规则是 **失败分数 = 到成功参考的距离 − 到失败参考的距离**。例如欧氏 k-NN 取 `k = 2`，当前向量到成功侧最近两点的距离是 `0.9、1.1`，平均 `1.0`，到失败侧最近两点的距离是 `0.2、0.4`，平均 `0.3`，这轮失败分数就是 `1.0 − 0.3 = 0.7`。 [论文 §5.3](https://arxiv.org/html/2506.09937v2#S5.SS3) · [距离基线代码](https://github.com/vla-safe/SAFE/blob/main/failure_prob/model/embed.py#L214)
+
+| 表 1 行名 | 如何度量与两类参考的差异 |
+| --- | --- |
+| **Mahalanobis dist.** | 用马氏距离比较当前向量与两类特征的中心，计入各方向的波动及相关性。沿着训练数据本来就变化很大的方向偏移，相同的坐标差通常没那么异常。 |
+| **Euclidean dist. k-NN** | 用普通的欧氏距离，分别找成功侧、失败侧的 `k` 个近邻，对两侧的平均近邻距离作差。 |
+| **Cosine dist. k-NN** | 也分别找两类近邻，距离改成 `1 − 余弦相似度`。例如 `[1, 1]` 和 `[10, 10]` 大小不同，但方向相同，余弦距离接近 0。 |
+| **PCA-KMeans** | 先用 PCA 降维，再用 K-Means 把训练样本归纳成若干簇。打分时用最近的簇中心做参考。 |
+| **RND** | 固定一个随机目标网络，分别用成功、失败数据训练两个预测网络去模仿它。测试时用成功分支的模仿误差减去失败分支的误差。仓库实现还输入本轮动作块，用隐藏向量作条件。 |
+| **LogpZO** | 分别用 flow matching 学习两类隐藏特征的分布。测试时，对当前向量用学到的速度做一次近似映射，取结果的平方范数作为不典型性的代理分数，再用成功侧减去失败侧。 |
+
+RND 和 LogpZO 学的是两类分布的参考分数。SAFE 则用整局成败标签训练一个 MLP 或 LSTM，从特征直接输出失败分数。 [RND 代码](https://github.com/vla-safe/SAFE/blob/main/failure_prob/model/rnd.py#L63) · [LogpZO 代码](https://github.com/vla-safe/SAFE/blob/main/failure_prob/model/logpZO.py#L58)
+
+#### Sample Consist.｜固定观测，重复采样的动作一致吗
+
+作者对**同一个观测**采样 10 份动作。以下四种方差指标比较的是不同样本之间的分歧。第五种先把相似的动作分到同一簇，再看样本分散在多少种方案里。 [论文 §5.2](https://arxiv.org/html/2506.09937v2#S5.SS2)
+
+| 表 1 行名 | 看的是 10 份样本的什么差异 |
+| --- | --- |
+| **Action total var.** | 整段动作的总体方差，即把展平后各分量在样本间的方差加起来。 |
+| **Trans. total var.** | 论文定义为平移控制量的方差。 |
+| **Rot. total var.** | 论文定义为旋转控制量的方差。 |
+| **Gripper total var.** | 论文定义为夹爪控制量的方差。 |
+| **Cluster entropy** | 对 10 份动作做层次聚类，再计算各簇样本占比的熵。样本集中在一个簇时熵低，分散在多个大小相近的簇时熵高。 |
+
+复现这几个分量方差时，仓库的 `compute_sample_unc_metrics` 先把整个动作块展平，再用 `:3`、`3:6` 和 `6:` 取分量。对多步动作块，最后一段还会覆盖后续步的其他控制维度。 [方差与聚类代码](https://github.com/vla-safe/SAFE/blob/main/failure_prob/utils/failure_metrics.py#L137)
+
+#### Action Consist.｜前后两轮对同一段未来的计划一致吗
+
+以 π₀-FAST 规划 10 步、执行 5 步为例。上一轮的**第 6–10 步**和下一轮的**第 1–5 步**对应同一段未来时间，可以拿来对比。OpenVLA 在这组实验里每次预测并执行一步，两轮之间没有重叠区间，因此这两行在 OpenVLA 的列里均为短横线。 [论文 §5.3](https://arxiv.org/html/2506.09937v2#S5.SS3)
+
+| 表 1 行名 | 这一轮的失败分数 |
+| --- | --- |
+| **STAC** | 前后两轮各采样 10 份动作，将它们的重叠区间对齐，用 MMD 衡量两组预测的分布差异。 |
+| **STAC-Single** | 前后两轮各用一份动作。对齐后，每个位置算一次欧氏距离，再对重叠区间取平均。 |
+
+[STAC 与 STAC-Single 代码](https://github.com/vla-safe/SAFE/blob/main/failure_prob/utils/failure_metrics.py#L56)
+
+### 5.4 表 1 与图 4 分别衡量什么
 
 | 问题 | 测量方式 |
 | --- | --- |
@@ -120,13 +197,15 @@ $$
 
 ### 6.1 表 1 的跨任务排序结果
 
-| 方法 | 四组仿真未见任务的平均 ROC-AUC（0–100） |
-| --- | ---: |
-| SAFE-MLP | **78.00** |
-| SAFE-LSTM | 77.04 |
-| 余弦距离 k-NN（最高的基线平均分） | 73.93 |
+![SAFE 原论文表 1。四组仿真各有 Seen 与 Unseen 两列，比较 token 不确定性、特征分布、采样与动作一致性及 SAFE 的 ROC-AUC。](./paper-table-1.png)
 
-优势体现在四组仿真的平均结果上。单看 π₀-FAST + LIBERO 的未见任务，STAC 得到 **85.31**，同列的 SAFE-LSTM 和 SAFE-MLP 分别是 **84.48** 和 **80.44**。STAC 那一行每次推理采样 10 个动作，SAFE 复用一次动作生成的隐藏状态。这个结果需要结合推理成本一起读。 [论文表 1](https://arxiv.org/html/2506.09937v2#S4.T1) · [论文 §6.1](https://arxiv.org/html/2506.09937v2#S6.SS1)
+*表 1 · 仿真失败检测的 ROC-AUC，采用 0–100 刻度，对三次随机任务划分取平均。* [放大表 1](./paper-table-1.png) · [NeurIPS 论文第 6 页](https://proceedings.neurips.cc/paper_files/paper/2025/file/392d0d05e2f514063e6ce6f8b370834c-Paper-Conference.pdf#page=6) · [可复制的原表](https://arxiv.org/html/2506.09937v2#S4.T1)
+
+从左往右读，**前两列**是方法组和具体方法。中间四组是 **OpenVLA + LIBERO、π₀-FAST + LIBERO、π₀ + LIBERO、π₀* + SimplerEnv**。每组的 `Seen` 是已见任务的留出轨迹，`Unseen` 是整个任务都从检测器训练集中留出的评估。最右的 `Average` 分开平均各设置有数值的 `Seen` 和 `Unseen`。**灰底方法每次策略推理采样 10 份动作。** 按表中的数值，红字和橙字对应单次采样方法的第一名与第二名。比较所有方法时，灰底数值也要算进去。
+
+例如 **π₀-FAST / Unseen** 列的 **SAFE-LSTM 84.48**，衡量的是失败轨迹能否排在成功轨迹前面。计算时，先对每局取共同观察窗口内的最高失败分数，再按整局的成败计算 ROC-AUC。要读固定阈值下的实际检出效果和报警时间，看接下来的图 4。 [论文 §5.4](https://arxiv.org/html/2506.09937v2#S5.SS4)
+
+右侧 **Average / Unseen** 中，SAFE-MLP 是 **78.00**，SAFE-LSTM 是 **77.04**，平均分最高的基线余弦 k-NN 为 **73.93**。单看 π₀-FAST + LIBERO 的未见任务，STAC 得到 **85.31**，同列的 SAFE-LSTM 和 SAFE-MLP 分别是 **84.48** 和 **80.44**。读这个结果时也要看灰底。STAC 对每轮的预测做 10 次采样，SAFE 复用一次动作生成的隐藏状态。 [论文 §6.1](https://arxiv.org/html/2506.09937v2#S6.SS1)
 
 ### 6.2 图 4 的准确率与时间
 
