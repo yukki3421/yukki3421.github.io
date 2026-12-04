@@ -2,7 +2,7 @@
 title: "SGAC 笔记（一）｜读懂 Diffusion Policy"
 date: 2026-12-04
 draft: false
-description: "用 Push-T 理解 Diffusion Policy：如何从示范学习噪声预测，如何用 DDIM 从随机数生成动作，以及为什么动作块需要重规划。"
+description: "用 Push-T 理解 Diffusion Policy，统一训练和推理的公式，并逐步追踪 U-Net、DDIM 与十步去噪循环的输入输出。"
 tags: ["SGAC", "Diffusion Policy", "机器人学习", "动作分块"]
 math: true
 ---
@@ -15,14 +15,19 @@ math: true
 
 ## 1. 策略学的是给定观测的动作块
 
-**行为克隆（Behavior Cloning）**从示范学习控制策略。数据是一段段记录好的观测和动作。比如在 Push-T 里，一步动作是推杆的二维目标位置 \((x,y)\)。以 SGAC 仓库的低维配置为例，一帧观测用 T 形积木的 9 个二维关键点和推杆的二维位置表示，共 20 维。取最近两帧得到观测窗口 \(O_t\)，策略用它来生成一段动作 \(A\)。[DP 项目页](https://diffusion-policy.cs.columbia.edu/) · [Push-T 低维观测配置](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/config/task/pusht_lowdim.yaml#L1)
+**Diffusion Policy（DP）学习的是：给定机器人最近看到的情况，接下来一段动作的条件分布。** 设 \(o_t\) 是控制时刻 \(t\) 的观测，比如相机图像和关节状态。最近 \(L\) 步观测记为 \(O_t=(o_{t-L+1},\ldots,o_t)\)，未来 \(H\) 步动作记为 \(A_t=(a_t,\ldots,a_{t+H-1})\)。DP 用人类示范学习这个分布，并在部署时从中采样。[Diffusion Policy §2.3](https://arxiv.org/html/2303.04137#S2.SS3)
 
-同一个场景可能有几条可行的推法，比如从积木左侧绕过去，或者从右侧绕过去。直接用均方误差回归一条轨迹，可能把两种走法平均成一条走向中间的路线，错过能让积木转向的接触点。DP 把示范里的整段动作当作一个样本，学习条件分布 \(p(A\mid O_t)\)。推理时从这个分布采一段动作。以 16 步、每步两个坐标为例，模型一次生成的是一个 **16 × 2 的矩阵**。[Diffusion Policy §2.3](https://arxiv.org/html/2303.04137#S2.SS3) · [多模态动作分布 §4.1](https://arxiv.org/html/2303.04137#S4.SS1)
+$$
+A_t \sim p_\theta(\,\cdot\mid O_t).
+$$
+
+推杆可以从积木左侧或右侧绕过去，两条路线都可能成功。直接回归一条轨迹可能把它们平均到中间，错过合适的接触点。DP 把整段示范动作当成一个样本，生成时可以从不同路线中采样。Push-T 的低维配置用 9 个积木关键点和推杆位置表示一帧观测，每帧 20 维。最近两帧组成 \(O_t\)，一步动作 \(a_t=(x,y)\) 表示推杆的二维目标位置，16 步预测组成 **16 × 2 的动作块**。[多模态动作分布 §4.1](https://arxiv.org/html/2303.04137#S4.SS1) · [Push-T 低维观测配置](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/config/task/pusht_lowdim.yaml#L1)
 
 | 记号 | 在数什么 | Push-T 示例 |
 | --- | --- | --- |
 | \(t\) | 机器人执行到哪个控制时刻 | 执行一步后，环境给出新观测 |
-| \(k\) | 当前动作块处在哪一档扩散噪声等级 | 调度器把选定的等级交给 U-Net |
+| \(k\) | 生成同一个动作块时的扩散步 | 一次去噪计算只更新动作块 |
+| \(L\) | 一次规划读入几步观测 | 最近 2 步 |
 | \(H\) | 一个动作块包含多少个预测位置 | 预测长度 16 |
 | \(h\) | 这一轮真正执行几步 | 可以先执行 8 步，再重新规划 |
 
@@ -30,52 +35,99 @@ math: true
 
 ## 2. 训练时怎样用示范教会模型预测噪声
 
-从数据集取一对观测和干净动作块 \((O_t,A)\)。随机抽一个扩散等级 \(k\)，再抽一个与动作块同形状的标准高斯噪声 \(Z\)。调度器按预设日程计算累计系数 \(\bar\alpha_k=\prod_{i=0}^{k}(1-\beta_i)\)，用它混合动作和噪声。下面把动作系数记成 \(a_k\)，噪声系数记成 \(b_k\)。[DDPM 原论文](https://arxiv.org/abs/2006.11239) · [DP 训练公式](https://arxiv.org/html/2303.04137#S2.SS2)
+从示范数据取出一对 \((O_t,A_t^{(0)})\)，其中 \(A_t^{(0)}\) 是干净的示范动作块。随机选一个扩散步 \(k\)，取与动作块同形状的高斯噪声 \(\epsilon\sim\mathcal N(0,I)\)，构造带噪动作块。[DDPM 原论文](https://arxiv.org/abs/2006.11239) · [DP 训练公式](https://arxiv.org/html/2303.04137#S2.SS2)
 
 $$
-a_k=\sqrt{\bar\alpha_k},\qquad b_k=\sqrt{1-\bar\alpha_k},\qquad
-X_k=a_k A+b_k Z.
+A_t^{(k)}
+=\sqrt{\bar\alpha_k}\,A_t^{(0)}
++\sqrt{1-\bar\alpha_k}\,\epsilon.
 $$
 
-用两个数模拟推杆未来两步的横坐标。假设干净示范是 \(A=[0.20,0.60]\)，程序抽出的噪声是 \(Z=[0.50,-0.50]\)。取一组便于手算的系数 \(a_k=0.6\)、\(b_k=0.8\)，混合后得到：
+\(\bar\alpha_k\) 由预设的噪声日程决定。本文把干净端记为 \(k=0\)，令 \(\bar\alpha_0=1\)，对 \(k\ge1\) 有 \(\bar\alpha_k=\prod_{i=1}^{k}(1-\beta_i)\)。随着 \(k\) 增大，\(\bar\alpha_k\) 减小，带噪动作块里保留的示范信号就更少。U-Net 接收的是整数 \(k\)，调度器用 \(k\) 查到加噪系数。[DDPM 原论文 §2](https://arxiv.org/pdf/2006.11239)
+
+用两个数模拟推杆未来两步的横坐标。假设干净示范是 \(A_t^{(0)}=[0.20,0.60]\)，程序抽出的噪声是 \(\epsilon=[0.50,-0.50]\)。用一组便于手算的混合系数 `0.6` 和 `0.8`，得到
 
 $$
-X_k=0.6[0.20,0.60]+0.8[0.50,-0.50]=[0.52,-0.04].
+A_t^{(k)}=0.6[0.20,0.60]+0.8[0.50,-0.50]=[0.52,-0.04].
 $$
 
-**U-Net 收到的是 \(X_k\)、整数 \(k\) 和观测 \(O_t\)**。训练程序保留抽到的 \(Z\) 作监督。如果网络输出 \([0.40,-0.30]\)，就拿它与 \([0.50,-0.50]\) 比较。均方误差是 \((0.10^2+0.20^2)/2=0.025\)，优化器用它更新权重。每个训练样本随机选一档噪声直接构造，训练过程由许多这样的独立样本组成。[采样噪声、加噪与计算损失的源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L273)
+训练程序保留抽到的 \(\epsilon\) 作为答案。网络根据 \(A_t^{(k)}\)、\(k\) 和 \(O_t\) 预测噪声，用预测与答案之间的平方误差更新权重。
+
+$$
+\mathcal L(\theta)
+=\mathbb E\!\left[
+\left\|\epsilon-\epsilon_\theta(A_t^{(k)},k,O_t)\right\|_2^2
+\right].
+$$
+
+如果网络输出 \([0.40,-0.30]\)，与答案 \([0.50,-0.50]\) 按元素计算的均方误差就是 \((0.10^2+0.20^2)/2=0.025\)。每个训练样本随机选一档噪声，再用加噪公式直接构造 \(A_t^{(k)}\)，模型只需做一次噪声预测就能计算该样本的损失。[采样噪声、加噪与计算损失的源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L273)
 
 同一个带噪值 `0.52`，也可以由 \(0.6\times0.60+0.8\times0.20\) 得到。观测在这里提供额外线索。同样的带噪动作，在推杆位于积木左边或右边时，合理的干净动作可能不同。网络从许多这样的示范中，学会结合观测、噪声等级和相邻动作估计噪声。[DP 观测条件](https://arxiv.org/html/2303.04137#S2.SS3)
 
-## 3. U-Net 怎样把观测用进噪声预测
+## 3. U-Net 输入什么，输出什么
 
-DP 原论文给出了条件一维 U-Net 和时序 Transformer 两种实现。看仓库里的 **Push-T 全局条件 U-Net** 就足够理解下篇。设批次大小为 \(B\)，这里有两条输入支路。[DP §3.1](https://arxiv.org/html/2303.04137#S3.SS1) · [低维 U-Net 配置](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/config/train_diffusion_unet_lowdim_workspace.yaml#L14)
+**U-Net 的工作是估计当前带噪动作块里的噪声。** 一次前向计算是 \(\hat\epsilon=\epsilon_\theta(A_t^{(k)},k,O_t)\)。DP 原论文给出了条件一维 U-Net 和时序 Transformer 两种实现。下面用仓库里的 Push-T 全局条件 U-Net 举例，\(B\) 是批次大小。[DP §3.1](https://arxiv.org/html/2303.04137#S3.SS1) · [低维 U-Net 配置](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/config/train_diffusion_unet_lowdim_workspace.yaml#L14)
 
-| 支路 | 输入 | 怎样处理 |
+| 输入或输出 | Push-T 形状 | 含义 |
 | --- | --- | --- |
-| 动作 | 带噪块 `[B,16,2]` | 转成 `[B,2,16]`。一维卷积沿 16 个时间位置滑动，同时读取 \(x,y\) 通道，第一层输出 `[B,256,16]`。 |
-| 条件 | 两帧观测 `[B,2,20]` 与扩散步 \(k\) | 观测展开成 `[B,40]`，\(k\) 编码成 `[B,256]`，拼成 `[B,296]` 的条件向量。 |
+| 输入 \(A_t^{(k)}\) | `[B,16,2]` | 整个带噪动作块，模型沿动作的时间轴做一维卷积。 |
+| 输入 \(k\) | `[B]`，推理时可由一个整数广播 | 指定当前的扩散等级，编码后得到 `[B,256]`。 |
+| 输入 \(O_t\) | `[B,2,20]` | 最近两帧归一化观测，展开成 `[B,40]`。 |
+| 输出 \(\hat\epsilon\) | `[B,16,2]` | 每个动作时刻、每个坐标对应的噪声估计。 |
 
-两条支路在条件残差块的 **FiLM** 运算汇合。以第一个残差块为例，条件向量经过全连接层，为 256 个卷积特征通道各生成一对缩放、偏移系数。对第 \(c\) 个通道，每个时间位置 \(\ell\) 都做 \(z'_{c,\ell}=\gamma_c z_{c,\ell}+\delta_c\)。这一层可以随观测变化调整特征，输入输出的形状都仍是 `[B,256,16]`。随后 U-Net 把时间轴经过 \(16\to8\to4\to8\to16\) 的下采样和上采样，使用跳跃连接保留局部信息，最后输出 `[B,16,2]` 的噪声预测 \(\hat Z\)。[条件残差块与前向计算源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/model/diffusion/conditional_unet1d.py#L46)
+动作支路先把 `[B,16,2]` 转成 `[B,2,16]`，第一层卷积输出 `[B,256,16]`。条件支路把 \(k\) 的编码与展平的 \(O_t\) 拼成 `[B,296]`。二者通过 **FiLM** 汇合。以第一个残差块为例，条件支路为 256 个特征通道各生成一对缩放和偏移系数，分别是两个 `[B,256,1]` 张量。对第 \(c\) 个通道的每个时间位置 \(\ell\)，计算 \(z'_{c,\ell}=\gamma_c z_{c,\ell}+\delta_c\)。卷积特征的形状仍是 `[B,256,16]`，它的值已经受观测和 \(k\) 调节。U-Net 继续沿时间轴下采样和上采样，最后输出噪声预测 \(\hat\epsilon\)。[条件残差块与前向计算源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/model/diffusion/conditional_unet1d.py#L46)
 
-## 4. 推理时 DDIM 如何把随机数变成动作
+## 4. DDIM 怎样用噪声预测更新动作块
 
-一次规划开始时，先读最新观测窗口 \(O_t\)，再用 `torch.randn` 抽一份与动作块同形状的随机数。一次规划中的观测保持固定。去噪循环的每一轮，训练好的 U-Net 根据当前带噪块、当前噪声等级和这份观测预测 \(\hat Z\)，**DDIM 再用这个预测更新动作块**。[DDIM 原论文](https://arxiv.org/abs/2010.02502) · [初始化与去噪循环源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L78)
+**DDIM（Denoising Diffusion Implicit Models）是扩散模型的采样方法。** U-Net 给出噪声预测，DDIM 用调度器预设的系数更新动作块。每次更新的输入是当前样本 \(A_t^{(k)}\)、预测噪声 \(\hat\epsilon\) 和档位 \(k,j\)。两个张量的形状都是 `[B,16,2]`，档位决定公式使用哪两个累计系数。[DDIM 原论文](https://arxiv.org/abs/2010.02502)
 
-在常用的确定性 DDIM 更新中，先根据加噪公式反推一份干净动作估计，再用较低噪声等级 \(j\) 的系数构造交给下一轮的样本：
+确定性 DDIM 先反解加噪公式，得到本轮的干净动作估计 \(\widehat A_t^{(0)}\)，再用较低噪声档位 \(j<k\) 的系数，构造下一轮的输入 \(A_t^{(j)}\)。两者都保持 `[B,16,2]` 的形状。
 
 $$
-\widehat A=\frac{X_k-b_k\hat Z}{a_k},\qquad
-X_j=a_j\widehat A+b_j\hat Z.
+\widehat A_t^{(0)}
+=\frac{A_t^{(k)}-\sqrt{1-\bar\alpha_k}\,\hat\epsilon}
+       {\sqrt{\bar\alpha_k}}.
 $$
 
-沿用第 2 节的数字。假设 U-Net 恰好猜中噪声，反推得到 \(\widehat A=[0.20,0.60]\)。用示意的下一档系数 \((a_j,b_j)=(0.8,0.6)\)，就得到 \(X_j=[0.46,0.18]\)。**`[0.20, 0.60]` 是这一次的干净动作估计，`[0.46, 0.18]` 才是下一轮 U-Net 接收的输入。** 后者的噪声系数更小，网络可以根据更新后的样本再估计一次。只在最后一轮把完整动作块交给控制逻辑。[DDIM §4](https://arxiv.org/abs/2010.02502)
+$$
+A_t^{(j)}
+=\sqrt{\bar\alpha_j}\,\widehat A_t^{(0)}
++\sqrt{1-\bar\alpha_j}\,\hat\epsilon.
+$$
 
-为什么当前轮已经能算 \(\widehat A\)，还要继续？在起始的高噪声等级，动作系数 \(a_k\) 小，减去噪声后剩下的误差也要除以这个小数。比如动作在加噪前乘了 `0.1`，残留 `0.01` 的误差就会变成 `0.10` 的动作误差。多轮采样从高噪声逐步走向低噪声，让模型有机会根据中间样本反复修正。SGAC 仿真里的 **DDIM-30 指 30 次更新，每次都更新整个动作矩阵**。[SGAC 仿真设置](https://arxiv.org/html/2510.12392v1#S4.SS1)
+沿用训练小例子里的数字来手算一次更新。假设 U-Net 恰好猜中噪声，反推得到 \(\widehat A_t^{(0)}=[0.20,0.60]\)。如果下一档的两项系数取 `0.8` 和 `0.6`，更新得到 \(A_t^{(j)}=[0.46,0.18]\)。**`[0.20, 0.60]` 是本轮的干净动作估计，`[0.46, 0.18]` 才是下一轮 U-Net 收到的样本。** 代码里的两个输出分别叫 `pred_original_sample` 和 `prev_sample`，采样循环用后者继续更新。[DDIM 调度器源码](https://github.com/huggingface/diffusers/blob/v0.18.2/src/diffusers/schedulers/scheduling_ddim.py#L398) · [SGAC 采样循环](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L107)
+
+为什么已经能算出 \(\widehat A_t^{(0)}\)，还要多轮更新？起始噪声较高时，反推公式的分母 \(\sqrt{\bar\alpha_k}\) 很小。如果它等于 `0.1`，减去估计噪声后残留的 `0.01` 会被放大成 `0.10` 的动作误差。逐步降低噪声后，U-Net 可以根据更新后的样本重新估计。到最后一跳 \(j=0\)，\(\bar\alpha_0=1\)，式子中的噪声项变为零，得到最终的动作块 \(A_t^{(0)}\)。
+
+### 十步去噪的循环
+
+一次规划开始时，固定最新观测 \(O_t\)，用 `torch.randn` 抽一份纯噪声 \(A_t^{(K)}\sim\mathcal N(0,I)\)。为数清十次更新，假设从 \(K=100\) 出发，每次把档位减 10。示意档位如下，箭头表示一次更新。
+
+```text
+100 → 90 → 80 → 70 → 60 → 50 → 40 → 30 → 20 → 10 → 0
+```
+
+第一轮在 \(k=100\) 预测噪声，更新到 \(j=90\)。第二轮把刚得到的 \(A_t^{(90)}\) 喂给同一个 U-Net，重新预测噪声并更新到 \(80\)。第十轮从 \(10\) 更新到 \(0\)。伪代码里，`O_t` 是归一化观测，`alpha_bar` 是调度器的累计系数表，`sample` 始终是一整个 `[B,16,2]` 的动作块。
+
+```python
+levels = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0]
+B = O_t.shape[0]
+obs_cond = O_t.reshape(B, 40)
+sample = torch.randn(B, 16, 2, device=O_t.device, dtype=O_t.dtype)
+
+for k, j in zip(levels[:-1], levels[1:]):
+    eps_hat = unet(sample, k, global_cond=obs_cond)
+    clean = (sample - (1 - alpha_bar[k]).sqrt() * eps_hat) / alpha_bar[k].sqrt()
+    sample = alpha_bar[j].sqrt() * clean + (1 - alpha_bar[j]).sqrt() * eps_hat
+
+action_chunk = sample  # A_t^(0)
+```
+
+真实代码可以用 `scheduler.set_timesteps(10)` 生成十步采样的档位，再用 `scheduler.step(eps_hat, k, sample).prev_sample` 取本轮更新的结果。仓库还启用了对干净动作估计的裁剪。**原版 DP 的十步去噪包含十次 U-Net 噪声预测和十次 DDIM 更新**，观测 \(O_t\) 在这十轮里固定。每次规划重新抽取初始噪声，使得同一个观测可以对应不同的动作路线。SGAC 主文仿真采用 30 次 DDIM 更新。[DDIM 更新源码](https://github.com/huggingface/diffusers/blob/v0.18.2/src/diffusers/schedulers/scheduling_ddim.py#L398) · [SGAC 评估配置](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/eval_isa.py#L99)
 
 ## 5. 动作块执行几步，为什么重要
 
-原版 DP 用的是滚动时域控制。比如用最近两帧观测预测 16 步，先执行其中 8 步，接着读取新观测，再生成下一份动作计划。[DP §2.3](https://arxiv.org/html/2303.04137#S2.SS3)
+原版 DP 用的是滚动时域控制。每次预测 \(H\) 步，先执行前 \(h\le H\) 步，再用新观测 \(O_{t+h}\) 生成下一份动作计划。比如预测 16 步、执行 8 步时，每执行 8 步就更新一次计划。**去噪步数决定生成一份计划要迭代多少次，\(h\) 决定机器人多久重新规划一次。**[DP §2.3](https://arxiv.org/html/2303.04137#S2.SS3)
 
 ```text
 最新观测 → 生成一个动作块 → 执行其中 h 步 → 读取新观测
@@ -85,6 +137,6 @@ $$
 
 这个 \(h\) 带来了开篇的取舍。连续执行多步可以沿着同一条轨迹走，但如果积木刚开始就滑了，策略要等到下一次规划才能根据新位置调整。把 \(h\) 降到 1 可以更频繁地用到新观测，但每次都重新从随机噪声采样，可能上一轮准备从左侧绕、下一轮又要往右走。两份计划单独看都合理，只执行各自的一小截，接起来就可能来回摆动。[SGAC §2.3](https://arxiv.org/html/2510.12392v1#S2.SS3) · [BID 原论文](https://arxiv.org/abs/2408.17355)
 
-有了这张流程图，读 SGAC 时只要找两个位置。**自引导（SG）插在 U-Net 预测与 DDIM 更新之间，改变候选动作的生成。自适应分块（AC）插在候选生成与动作下发之间，决定是否替换旧计划。** 下一篇沿这两个位置拆解公式和实验。[SGAC §3](https://arxiv.org/html/2510.12392v1#S3)
+这对应了 SGAC 的两个改动位置。**自引导（SG）修改交给 DDIM 的噪声预测 \(\hat\epsilon\)，从而改变采出的动作块。自适应分块（AC）比较新旧计划在同一执行时刻的动作，再决定是否替换正在执行的计划。** 下一篇沿这两个位置拆解公式和实验。[SGAC §3](https://arxiv.org/html/2510.12392v1#S3)
 
 论文还把方法扩展到 \(\pi_0\)。它也从高斯噪声生成连续动作块，训练时用 **Flow Matching** 学习噪声到动作的速度场，采样时沿该速度场逐步更新。读到 SGAC 的 VLA 实验时，可以把它对照到上图的「生成一个动作块」这一步。[SGAC §5](https://arxiv.org/html/2510.12392v1#S5) · [站内 π₀ 流匹配笔记]({{< relref "/posts/pi0-kv-cache/index.md" >}})
