@@ -2,7 +2,7 @@
 title: "SGAC 笔记（一）｜读懂 Diffusion Policy"
 date: 2026-12-04
 draft: false
-description: "用 Push-T 理解 Diffusion Policy，统一训练和推理的公式，并逐步追踪 U-Net、DDIM 与十步去噪循环的输入输出。"
+description: "用 Push-T 理解 Diffusion Policy 的训练、U-Net 与 DDIM 十步推理，再对照 π₀ 的 Flow Matching 如何生成连续动作。"
 tags: ["SGAC", "Diffusion Policy", "机器人学习", "动作分块"]
 math: true
 ---
@@ -21,7 +21,7 @@ $$
 A_t \sim p_\theta(\,\cdot\mid O_t).
 $$
 
-推杆可以从积木左侧或右侧绕过去，两条路线都可能成功。直接回归一条轨迹可能把它们平均到中间，错过合适的接触点。DP 把整段示范动作当成一个样本，生成时可以从不同路线中采样。Push-T 的低维配置用 9 个积木关键点和推杆位置表示一帧观测，每帧 20 维。最近两帧组成 \(O_t\)，一步动作 \(a_t=(x,y)\) 表示推杆的二维目标位置，16 步预测组成 **16 × 2 的动作块**。[多模态动作分布 §4.1](https://arxiv.org/html/2303.04137#S4.SS1) · [Push-T 低维观测配置](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/config/task/pusht_lowdim.yaml#L1)
+推杆可以从积木左侧或右侧绕过去，两条路线都可能成功。直接回归一条轨迹可能把它们平均到中间，错过合适的接触点。DP 把整段示范动作当成一个样本，生成时可以从不同路线中采样。原版 DP 的 **Push-T 低维配置**用 9 个积木关键点和推杆位置表示一帧观测，每帧 20 维。这个配置选了 \(L=2\)、\(H=16\)。一步动作 \(a_t=(x,y)\) 表示推杆的二维目标位置，所以 16 步预测组成 **16 × 2 的动作块**。[多模态动作分布 §4.1](https://arxiv.org/html/2303.04137#S4.SS1) · [原版 DP 的 Push-T 观测维度](https://github.com/real-stanford/diffusion_policy/blob/main/diffusion_policy/config/task/pusht_lowdim.yaml#L1) · [观测与动作时域配置](https://github.com/real-stanford/diffusion_policy/blob/main/diffusion_policy/config/train_diffusion_unet_lowdim_workspace.yaml#L14)
 
 | 记号 | 在数什么 | Push-T 示例 |
 | --- | --- | --- |
@@ -32,6 +32,10 @@ $$
 | \(h\) | 这一轮真正执行几步 | 可以先执行 8 步，再重新规划 |
 
 扩散等级 \(k\) 在生成计划的计算中变化，机器人在生成完成后才按控制时刻 \(t\) 执行动作。[SGAC 附录 A](https://arxiv.org/html/2510.12392v1#A1)
+
+{{< figure src="./dp-training-inference.png" link="./dp-training-inference.png" class="paper-figure-light" alt="Diffusion Policy 训练从示范动作加已知噪声开始，U-Net 的预测与已知噪声比较并更新权重。推理从随机噪声块开始，固定观测窗口，轮流由 U-Net 预测噪声、DDIM 更新样本，最后输出动作块。" >}}
+
+*图 1。训练循环更新 U-Net 的权重。一次推理固定观测窗口，用训练好的 U-Net 和 DDIM 循环更新当前动作块。*
 
 ## 2. 训练时怎样用示范教会模型预测噪声
 
@@ -66,7 +70,7 @@ $$
 
 ## 3. U-Net 输入什么，输出什么
 
-**U-Net 的工作是估计当前带噪动作块里的噪声。** 一次前向计算是 \(\hat\epsilon=\epsilon_\theta(A_t^{(k)},k,O_t)\)。DP 原论文给出了条件一维 U-Net 和时序 Transformer 两种实现。下面用仓库里的 Push-T 全局条件 U-Net 举例，\(B\) 是批次大小。[DP §3.1](https://arxiv.org/html/2303.04137#S3.SS1) · [低维 U-Net 配置](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/config/train_diffusion_unet_lowdim_workspace.yaml#L14)
+**U-Net 的工作是估计当前带噪动作块里的噪声。** 一次前向计算是 \(\hat\epsilon=\epsilon_\theta(A_t^{(k)},k,O_t)\)。DP 原论文给出了条件一维 U-Net 和时序 Transformer 两种实现，并把观测窗口长度作为可配置的超参数（原文记作 \(T_o\)，这里记作 \(L\)）。下面的具体形状来自原版 DP 的 Push-T 全局条件 U-Net 配置，\(B\) 是批次大小。[DP §2.3](https://arxiv.org/html/2303.04137#S2.SS3) · [DP §3.1](https://arxiv.org/html/2303.04137#S3.SS1) · [原版 DP 低维 U-Net 配置](https://github.com/real-stanford/diffusion_policy/blob/main/diffusion_policy/config/train_diffusion_unet_lowdim_workspace.yaml#L14)
 
 | 输入或输出 | Push-T 形状 | 含义 |
 | --- | --- | --- |
@@ -76,6 +80,15 @@ $$
 | 输出 \(\hat\epsilon\) | `[B,16,2]` | 每个动作时刻、每个坐标对应的噪声估计。 |
 
 动作支路先把 `[B,16,2]` 转成 `[B,2,16]`，第一层卷积输出 `[B,256,16]`。条件支路把 \(k\) 的编码与展平的 \(O_t\) 拼成 `[B,296]`。二者通过 **FiLM** 汇合。以第一个残差块为例，条件支路为 256 个特征通道各生成一对缩放和偏移系数，分别是两个 `[B,256,1]` 张量。对第 \(c\) 个通道的每个时间位置 \(\ell\)，计算 \(z'_{c,\ell}=\gamma_c z_{c,\ell}+\delta_c\)。卷积特征的形状仍是 `[B,256,16]`，它的值已经受观测和 \(k\) 调节。U-Net 继续沿时间轴下采样和上采样，最后输出噪声预测 \(\hat\epsilon\)。[条件残差块与前向计算源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/model/diffusion/conditional_unet1d.py#L46)
+
+### 两帧观测和两次噪声预测分别在数什么
+
+**两帧是一次预测用的窗口长度，两次是自引导使用的噪声预测数。** 在这个例子里，单次 U-Net 输入始终是一个两帧窗口。原版 DP 每轮去噪只用当前窗口 \(O_t\)。SGAC 的自引导再把窗口向前错开一帧，保持 \(A_t^{(k)}\) 和 \(k\) 相同，用两份窗口分别预测噪声，再合成一次 DDIM 更新所需的预测。[SGAC 式（10）](https://arxiv.org/html/2510.12392v1#S3.SS1) · [Push-T 观测切片](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/env_runner/pusht_keypoints_runner.py#L228)
+
+| 一轮去噪 | 当前窗口 \(O_t=(o_{t-1},o_t)\) | 过去窗口 \(O_{t-1}=(o_{t-2},o_{t-1})\) |
+| --- | --- | --- |
+| 原版 DP | 做一次噪声预测 | — |
+| SGAC 的自引导 | 做当前条件下的预测 | 做过去条件下的预测 |
 
 ## 4. DDIM 怎样用噪声预测更新动作块
 
@@ -139,4 +152,38 @@ action_chunk = sample  # A_t^(0)
 
 这对应了 SGAC 的两个改动位置。**自引导（SG）修改交给 DDIM 的噪声预测 \(\hat\epsilon\)，从而改变采出的动作块。自适应分块（AC）比较新旧计划在同一执行时刻的动作，再决定是否替换正在执行的计划。** 下一篇沿这两个位置拆解公式和实验。[SGAC §3](https://arxiv.org/html/2510.12392v1#S3)
 
-论文还把方法扩展到 \(\pi_0\)。它也从高斯噪声生成连续动作块，训练时用 **Flow Matching** 学习噪声到动作的速度场，采样时沿该速度场逐步更新。读到 SGAC 的 VLA 实验时，可以把它对照到上图的「生成一个动作块」这一步。[SGAC §5](https://arxiv.org/html/2510.12392v1#S5) · [站内 π₀ 流匹配笔记]({{< relref "/posts/pi0-kv-cache/index.md" >}})
+## 6. Diffusion Policy 和 Flow Matching 的区别与联系
+
+**Diffusion Policy 是一套生成并执行动作块的机器人策略。Flow Matching 是一种训练生成模型的方法，\(\pi_0\) 用它来生成动作块。** 放到同一层来比较，原版 DP 和 \(\pi_0\) 都根据条件生成连续动作块，也都可以从高斯噪声出发逐步更新。最直接的区别在于**网络预测什么，以及采样器拿这个预测怎样更新**。[DP §2.3](https://arxiv.org/html/2303.04137#S2.SS3) · [π₀ §IV](https://arxiv.org/html/2410.24164#S4)
+
+{{< figure src="./dp-flow-matching.png" link="./dp-flow-matching.png" class="paper-figure-light" alt="从纯高斯噪声生成动作块的两条推理路线。原版 Diffusion Policy 预测噪声，再按下一档噪声系数做 DDIM 更新。以 π₀ 为例的 Flow Matching 预测速度，再沿速度做 Euler 更新。两条路线都重复更新至输出动作块。" >}}
+
+*图 2。两条路线每轮都更新一整个动作块。图中 DP 采用本文演示的 DDIM 采样，Flow Matching 采用 π₀ 的 Euler 积分。*
+
+### π₀ 训练网络预测速度
+
+沿用前文的干净示范动作 \(A_t^{(0)}\) 和高斯噪声 \(\epsilon\)。用 \(u\in[0,1]\) 表示 Flow Matching 的生成时间，\(u=0\) 是噪声端，\(u=1\) 是动作端。\(\pi_0\) 用线性插值构造中间状态，因此训练目标就是沿这条路径的变化率。[π₀ §IV](https://arxiv.org/html/2410.24164#S4)
+
+$$
+\widetilde A_t(u)=(1-u)\epsilon+uA_t^{(0)},\qquad
+\frac{d\widetilde A_t(u)}{du}=A_t^{(0)}-\epsilon.
+$$
+
+给网络输入 \(\widetilde A_t(u)\)、\(u\) 和观测等条件，训练它预测速度 \(\hat v\)。这里的速度描述**整个动作块如何随生成时间 \(u\) 变化**。采样时，从 \(\widetilde A_t(0)\sim\mathcal N(0,I)\) 出发。每轮重新预测 \(\hat v\)，用 Euler 法沿该方向走一小步。[π₀ §IV](https://arxiv.org/html/2410.24164#S4)
+
+$$
+\widetilde A_t(u+\Delta u)
+\approx\widetilde A_t(u)+\Delta u\,\hat v.
+$$
+
+例如 \(\Delta u=0.1\) 时，做十次这样的速度更新就从 \(u=0\) 走到 \(1\)。第 4 节的十步 DDIM 示例也做十次更新，每次是用预测噪声反推干净动作，再构造下一档样本。两套循环里，机器人的控制时刻 \(t\) 都固定在当前这次规划。[DDIM 原论文](https://arxiv.org/abs/2010.02502) · [π₀ 采样设置](https://arxiv.org/html/2410.24164#S4)
+
+### 同一条路径上，两种预测可以换算
+
+在线性插值的例子里，\(\widetilde A_t(u)=\epsilon+u(A_t^{(0)}-\epsilon)\)。如果已经知道中间样本，速度和噪声就有下面的关系：
+
+$$
+A_t^{(0)}-\epsilon=\frac{\widetilde A_t(u)-\epsilon}{u},\qquad 0<u<1.
+$$
+
+所以，**在这条线性路径上**训练出的噪声预测 \(\hat\epsilon\)，可以代入右边换成速度预测。Flow Matching 可以选择线性路径，也可以使用扩散的概率路径。本文对照的原版 DP 和 \(\pi_0\) 各自采用了不同的路径和训练目标。读到 SGAC 把方法扩展到 \(\pi_0\) 时，可以先认出两层接口：生成端对当前和过去的条件做引导，执行端处理的是已经生成的动作块。[Flow Matching 原论文 §4](https://arxiv.org/html/2210.02747#S4) · [SGAC §5](https://arxiv.org/html/2510.12392v1#S5) · [站内 π₀ 流匹配笔记]({{< relref "/posts/pi0-kv-cache/index.md" >}})
