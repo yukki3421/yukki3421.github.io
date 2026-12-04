@@ -30,6 +30,15 @@
       notes:
         - path: /posts/bcp
           label: 伯努利继续决策与 GRPO
+    - name: SGAC
+      year: 2025
+      source: https://arxiv.org/abs/2510.12392
+      question: 已训练的扩散策略如何兼顾动作连贯性和对新观测的响应？
+      method: 用当前与历史观测下的预测差引导去噪，再按新旧动作的余弦相似度决定是否切换动作计划。
+      evidence: 在六个仿真任务和真机抓放中评估。Push-T 在扰动强度 P=1 时的覆盖得分由 0.322 升至 0.718，主实验以任务成绩衡量收益。
+      notes:
+        - path: /posts/sgac/01-diffusion-policy
+          label: Diffusion Policy 前置知识
 
 - id: robustness
   title: 视觉鲁棒性
