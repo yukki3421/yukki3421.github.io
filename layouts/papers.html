@@ -31,7 +31,7 @@
           <th scope="row" role="rowheader">
             <div class="paper-table-title">
               <a href="{{ .source }}">{{ .name }}</a>
-              <span>{{ .year }}</span>
+              <span>{{ if .venue_url }}<a href="{{ .venue_url }}">{{ .venue }}</a>{{ else }}{{ .venue }}{{ end }}</span>
             </div>
             <ul class="paper-note-links" aria-label="{{ .name }} 阅读笔记">
               {{- range .notes }}

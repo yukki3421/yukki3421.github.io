@@ -1,7 +1,7 @@
 ---
 title: "SGAC 笔记（二）｜自引导与自适应分块"
 date: 2026-12-04
-draft: true
+draft: false
 description: "从原版 Diffusion Policy 的采样和执行问题出发，读懂自引导如何生成候选、自适应分块如何选计划，以及论文的仿真、消融与真机结果。"
 tags: ["SGAC", "Diffusion Policy", "机器人学习", "自引导", "动作分块"]
 math: true
@@ -14,6 +14,8 @@ math: true
 <!--more-->
 
 [第一篇｜读懂 Diffusion Policy]({{< relref "/posts/sgac/01-diffusion-policy/index.md" >}}) 已经把基础流程拆开了。每轮去噪时，U-Net 根据一份带噪动作块预测噪声，DDIM 用预测更新动作块。这篇先从这两个模块之间的接口读自引导，再看候选生成后，自适应分块怎样决定要不要换计划。
+
+**论文训练了基础 Diffusion Policy，接入 SGAC 时无需额外训练。** 例如，作者用 300 回合示范训练真机抓放策略，评估时采用训练到 24 万步的检查点。自引导和自适应分块都复用已有权重，在推理时分别组合噪声预测和选择动作计划。引导强度 \(w\) 和相似度阈值 \(\tau\) 是实验中设定的推理超参数。[论文 §2.2](https://arxiv.org/html/2510.12392v1#S2.SS2) · [真机训练与评估](https://arxiv.org/html/2510.12392v1#A8)
 
 ## 1. 动机｜为什么还要改采样？
 

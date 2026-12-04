@@ -32,7 +32,7 @@ git push   # CI 自动构建部署
 
 ## 更新论文总览
 
-论文笔记发布后，在 `data/papers.yaml` 的对应主题下添加研究问题、方法、证据与笔记链接。相同论文的补充文章可追加到该条目的 `notes`。`path` 填 Hugo 内容路径，例如 `/posts/safe`。首页主题导航和 `/papers/` 对照表共用这份数据。
+论文笔记发布后，在 `data/papers.yaml` 的对应主题下添加发表信息、研究问题、方法、证据与笔记链接。`venue` 填会议和年份，例如 `NeurIPS 2025`，在 `venue_url` 链接会议记录。只有公开预印本记录时，`venue` 填 `arXiv 预印本 · 年份`。同一论文的补充文章可追加到该条目的 `notes`。`path` 填 Hugo 内容路径，例如 `/posts/safe`。首页主题导航和 `/papers/` 对照表共用这份数据。
 
 ## 目录结构
 
