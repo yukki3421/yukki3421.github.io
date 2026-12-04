@@ -70,13 +70,20 @@ $$
 
 ## 3. U-Net 输入什么，输出什么
 
-**U-Net 的工作是估计当前带噪动作块里的噪声。** 一次前向计算是 \(\hat\epsilon=\epsilon_\theta(A_t^{(k)},k,O_t)\)。DP 原论文给出了条件一维 U-Net 和时序 Transformer 两种实现，并把观测窗口长度作为可配置的超参数（原文记作 \(T_o\)，这里记作 \(L\)）。下面的具体形状来自原版 DP 的 Push-T 全局条件 U-Net 配置，\(B\) 是批次大小。[DP §2.3](https://arxiv.org/html/2303.04137#S2.SS3) · [DP §3.1](https://arxiv.org/html/2303.04137#S3.SS1) · [原版 DP 低维 U-Net 配置](https://github.com/real-stanford/diffusion_policy/blob/main/diffusion_policy/config/train_diffusion_unet_lowdim_workspace.yaml#L14)
+**U-Net 的工作是估计当前带噪动作块里的噪声。** 一次前向计算是 \(\hat\epsilon=\epsilon_\theta(A_t^{(k)},k,O_t)\)。DP 原论文给出了条件一维 U-Net 和时序 Transformer 两种实现。[DP §3.1](https://arxiv.org/html/2303.04137#S3.SS1)
+
+**一次 U-Net 预测可以一起看最近 \(L\) 帧。** 这 \(L\) 帧包括当前的最新帧 \(o_t\) 和它前面的 \(L-1\) 帧，合起来就是一次预测用的观测条件 \(O_t\)。原论文把窗口长度记作 \(T_o\)，这里沿用 \(L\)。假设机器人在第 10 个控制时刻开始规划：
+
+- **两帧窗口 \(L=2\)**：把第 9、10 帧 \((o_9,o_{10})\) 一起送给 U-Net。原版 DP 的 Push-T 低维配置就是这样取观测的。[原版 DP 的 Push-T 配置](https://github.com/real-stanford/diffusion_policy/blob/main/diffusion_policy/config/train_diffusion_unet_lowdim_workspace.yaml#L14)
+- **三帧窗口 \(L=3\)**：用三帧配置训练的模型会把第 8、9、10 帧 \((o_8,o_9,o_{10})\) 一起作为条件。部署时按训练配置准备 \(L\) 帧，因为它决定了观测条件的输入形状。[DP §2.3](https://arxiv.org/html/2303.04137#S2.SS3)
+
+如果这次规划要做十轮去噪，十轮都用同一份 \(O_{10}\)，逐轮更新的是带噪动作块和扩散步。机器人执行完本轮选定的动作，再根据新的控制时刻取最新的 \(L\) 帧。下表使用 Push-T 的两帧配置，\(B\) 是批次大小。[SGAC 去噪循环](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L107)
 
 | 输入或输出 | Push-T 形状 | 含义 |
 | --- | --- | --- |
 | 输入 \(A_t^{(k)}\) | `[B,16,2]` | 整个带噪动作块，模型沿动作的时间轴做一维卷积。 |
 | 输入 \(k\) | `[B]`，推理时可由一个整数广播 | 指定当前的扩散等级，编码后得到 `[B,256]`。 |
-| 输入 \(O_t\) | `[B,2,20]` | 最近两帧归一化观测，展开成 `[B,40]`。 |
+| 输入 \(O_t\) | `[B,2,20]` | 一般是 `[B,L,每帧维度]`。这里两帧各 20 维，归一化后一起展开为 `[B,40]`。 |
 | 输出 \(\hat\epsilon\) | `[B,16,2]` | 每个动作时刻、每个坐标对应的噪声估计。 |
 
 动作支路先把 `[B,16,2]` 转成 `[B,2,16]`，第一层卷积输出 `[B,256,16]`。条件支路把 \(k\) 的编码与展平的 \(O_t\) 拼成 `[B,296]`。二者通过 **FiLM** 汇合。以第一个残差块为例，条件支路为 256 个特征通道各生成一对缩放和偏移系数，分别是两个 `[B,256,1]` 张量。对第 \(c\) 个通道的每个时间位置 \(\ell\)，计算 \(z'_{c,\ell}=\gamma_c z_{c,\ell}+\delta_c\)。卷积特征的形状仍是 `[B,256,16]`，它的值已经受观测和 \(k\) 调节。U-Net 继续沿时间轴下采样和上采样，最后输出噪声预测 \(\hat\epsilon\)。[条件残差块与前向计算源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/model/diffusion/conditional_unet1d.py#L46)
