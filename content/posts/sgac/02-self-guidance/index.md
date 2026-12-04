@@ -94,8 +94,7 @@ $$
 从论文每轮执行一步的版本看。时刻 \(t\) 有上轮没执行完的旧队列，也有根据 \(O_t\) 刚采出的新动作块。用 \(a_{\mathrm{old},t}\) 和 \(a_{\mathrm{new},t}\) 分别表示两份计划里**都安排在时刻 \(t\) 执行**的动作。AC 计算它们的余弦相似度，用阈值 \(\tau\) 判断是否保留旧队列。[论文式（14）](https://arxiv.org/html/2510.12392v1#S3.SS2)
 
 $$
-s_t=\cos(a_{\mathrm{old},t},a_{\mathrm{new},t})
-=\frac{a_{\mathrm{old},t}^{\top}a_{\mathrm{new},t}}
+s_t=\frac{a_{\mathrm{old},t}^{\top}a_{\mathrm{new},t}}
 {\|a_{\mathrm{old},t}\|\,\|a_{\mathrm{new},t}\|}.
 $$
 
