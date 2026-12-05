@@ -79,6 +79,16 @@
       notes:
         - path: /posts/vla-robustness/upa-rfas/01-paper-notes
           label: 跨模型迁移与消融
+    - name: TRAP
+      venue: ICML 2026
+      venue_url: https://proceedings.mlr.press/v306/huang26cm.html
+      source: https://arxiv.org/abs/2603.23117v2
+      question: 当用户指令与 VLA 的中间计划指向不同任务，机器人动作会跟随哪一方？
+      method: 先生成 CoT，再在仿真中遮盖或替换动作阶段的指令，比较两个任务的完成率和实际轨迹。
+      evidence: 在指令与 CoT 冲突的仿真设置中，GraspVLA 完成 CoT 所指任务的比例为 94.20%，完成替换后指令所指任务的比例为 0%。另两个模型在两项任务上的完成率都较低。
+      notes:
+        - path: /posts/vla-robustness/trap
+          label: CoT 表示与指令冲突实验
 
 - id: action-generation
   title: 动作生成与推理
