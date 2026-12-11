@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="600" viewBox="0 0 920 600" role="img" aria-labelledby="title desc">
+  <title id="title">Jetson 端侧 OpenPi 量化编译与部署全景图</title>
+  <desc id="desc">自底向上展示 Jetson ARM 宿主机驱动层、Docker 容器运行栈与启动三步预处理，以及顶部 OpenPi 从 calibration_data.py、pytorch_to_onnx.py、build_engine.sh 到真机精度验收的 4 步编译流水线与常见工程踩坑点。</desc>
+  <defs>
+    <marker id="arr-b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#0284c7"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 21px; font-weight: 700; }
+      .subtitle { font-size: 13.5px; fill: #475569; }
+      .layer-hdr { font-size: 14px; font-weight: 700; }
+      .card-hdr { font-size: 13.5px; font-weight: 700; text-anchor: middle; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 11.3px; fill: #1e293b; }
+      .mono-c { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 11.5px; fill: #1e293b; text-anchor: middle; }
+      .txt { font-size: 11.5px; fill: #334155; }
+      .txt-c { font-size: 11.5px; fill: #334155; text-anchor: middle; }
+      .edge { fill: none; stroke: #0284c7; stroke-width: 2; marker-end: url(#arr-b); }
+    </style>
+  </defs>
+
+  <rect width="920" height="600" fill="#ffffff" rx="16"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="title">Jetson 端侧 OpenPi 量化编译与部署全景图（含高频踩坑标注）</text>
+  <text x="28" y="62" class="subtitle">自底向上理清「ARM 宿主机毛坯房 → Docker 精装集装箱 → OpenPi 编译四步流水线」</text>
+
+  <!-- ================= TOP LAYER: OpenPi Compilation Pipeline ================= -->
+  <rect x="24" y="80" width="872" height="248" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="42" y="104" class="layer-hdr" fill="#172b3a">第 3 层：OpenPi 官方部署脚本流水线（容器内执行）</text>
+
+  <!-- Step 1: calibration_data.py -->
+  <rect x="40" y="118" width="212" height="72" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.6"/>
+  <text x="146" y="140" class="card-hdr" fill="#0369a1">① 校准数据准备</text>
+  <text x="146" y="159" class="mono-c" font-weight="700">calibration_data.py</text>
+  <text x="146" y="177" class="txt-c">均匀抽取 32 帧真实观测</text>
+
+  <!-- Pitfall badge under Step 1 -->
+  <rect x="40" y="198" width="212" height="116" rx="10" fill="#fff1f2" stroke="#f43f5e" stroke-width="1.5"/>
+  <text x="52" y="218" class="txt" font-weight="700" fill="#be123c">🚨 3 大真实踩坑警报：</text>
+  <text x="52" y="238" class="txt" fill="#881337">1. 重复加载 7G 模型挂 self.policy</text>
+  <text x="52" y="256" class="txt" fill="#881337">2. 键名写死 LIBERO 字段（换库需改）</text>
+  <text x="52" y="274" class="txt" fill="#881337">3. 报错静默回退 dummy 随机假图！</text>
+  <text x="52" y="294" class="mono" fill="#be123c" font-size="10.5">必盯日志: Falling back to dummy</text>
+
+  <path d="M252 154 H276" class="edge"/>
+
+  <!-- Step 2: pytorch_to_onnx.py -->
+  <rect x="280" y="118" width="186" height="72" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.6"/>
+  <text x="373" y="140" class="card-hdr" fill="#0369a1">② 校准 + 导出图纸</text>
+  <text x="373" y="159" class="mono-c" font-weight="700">pytorch_to_onnx.py</text>
+  <text x="373" y="177" class="txt-c">ModelOpt 统计 amax 插 Q/DQ</text>
+
+  <rect x="280" y="198" width="186" height="116" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+  <text x="292" y="218" class="txt" font-weight="700" fill="#334155">📦 产出物与注意点：</text>
+  <text x="292" y="239" class="txt">• 输出 .onnx 图纸 + .onnx.data</text>
+  <text x="292" y="258" class="txt">• 两个文件必须放同目录迁移</text>
+  <text x="292" y="277" class="txt">• 敏感层（如动作输出头）自动</text>
+  <text x="302" y="295" class="txt">跳过量化做混合精度保护</text>
+
+  <path d="M466 154 H490" class="edge"/>
+
+  <!-- Step 3: build_engine.sh -->
+  <rect x="494" y="118" width="194" height="72" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+  <text x="591" y="140" class="card-hdr" fill="#b45309">③ TensorRT 离线编译</text>
+  <text x="591" y="159" class="mono-c" font-weight="700">build_engine.sh</text>
+  <text x="591" y="177" class="txt-c">trtexec 生成真机 .engine</text>
+
+  <rect x="494" y="198" width="194" height="116" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.3"/>
+  <text x="506" y="218" class="txt" font-weight="700" fill="#b45309">⚙️ 关键开关速查：</text>
+  <text x="506" y="238" class="mono" font-size="10.8">--stronglyTyped (FP8/FP4必开)</text>
+  <text x="506" y="256" class="mono" font-size="10.8">--useCudaGraph (省CPU调度)</text>
+  <text x="506" y="274" class="mono" font-size="10.8">MAX_BATCH=1 (防编译OOM)</text>
+  <text x="506" y="294" class="mono" font-size="10.8">MAX_SEQ_LEN=208 (16对齐)</text>
+
+  <path d="M688 154 H712" class="edge"/>
+
+  <!-- Step 4: Verification -->
+  <rect x="716" y="118" width="164" height="72" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/>
+  <text x="798" y="140" class="card-hdr" fill="#15803d">④ 精度与速度验收</text>
+  <text x="798" y="159" class="mono-c" font-weight="700">pi05_inference.py</text>
+  <text x="798" y="177" class="txt-c">真机闭环前最后关卡</text>
+
+  <rect x="716" y="198" width="164" height="116" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.3"/>
+  <text x="728" y="218" class="txt" font-weight="700" fill="#15803d">✅ 必查三项清单：</text>
+  <text x="728" y="238" class="txt">• _layers.json 核对精度</text>
+  <text x="728" y="257" class="txt">• _profile.json 定位瓶颈</text>
+  <text x="728" y="276" class="txt">• 余弦 ≥ 0.99 且紧盯</text>
+  <text x="738" y="294" class="txt">MAE 与 Max Error</text>
+
+  <!-- ================= MIDDLE LAYER: Docker Container ================= -->
+  <rect x="24" y="344" width="872" height="112" rx="14" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.6"/>
+  <text x="42" y="368" class="layer-hdr" fill="#0369a1">第 2 层：Docker 精装集装箱（封装 Python + PyTorch + CUDA + TensorRT + ModelOpt，近零损耗透传 GPU）</text>
+
+  <rect x="40" y="382" width="268" height="58" rx="10" fill="#ffffff" stroke="#bae6fd" stroke-width="1.3"/>
+  <text x="54" y="403" class="txt" font-weight="700" fill="#0369a1">开机预处理 ① 指向本地源码</text>
+  <text x="54" y="424" class="mono">export PYTHONPATH=src:.:$PYTHONPATH</text>
+
+  <rect x="326" y="382" width="268" height="58" rx="10" fill="#ffffff" stroke="#bae6fd" stroke-width="1.3"/>
+  <text x="340" y="403" class="txt" font-weight="700" fill="#0369a1">开机预处理 ② 覆写魔改补丁</text>
+  <text x="340" y="424" class="mono">cp -r transformers_replace/* ...</text>
+
+  <rect x="612" y="382" width="268" height="58" rx="10" fill="#ffffff" stroke="#bae6fd" stroke-width="1.3"/>
+  <text x="626" y="403" class="txt" font-weight="700" fill="#0369a1">开机预处理 ③ 清洗权重键名</text>
+  <text x="626" y="424" class="txt">剥离权重键名开头的 "model." 前缀</text>
+
+  <!-- ================= BOTTOM LAYER: Jetson Host ================= -->
+  <rect x="24" y="472" width="872" height="110" rx="14" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="42" y="496" class="layer-hdr" fill="#334155">第 1 层：Jetson ARM (aarch64) 宿主机“毛坯房”（仅装 L4T 底层驱动，无须在宿主机硬装 CUDA / Python）</text>
+
+  <rect x="40" y="510" width="268" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+  <text x="54" y="531" class="txt" font-weight="700" fill="#334155">版本体检（别混看驱动与工具包）</text>
+  <text x="54" y="551" class="mono">cat /etc/nv_tegra_release（查 L4T）</text>
+
+  <rect x="326" y="510" width="268" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+  <text x="340" y="531" class="txt" font-weight="700" fill="#334155">统一内存 + NVMe 持久化挂载</text>
+  <text x="340" y="551" class="txt">-v 挂载代码/权重；编译前备 NVMe Swap</text>
+
+  <rect x="612" y="510" width="268" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+  <text x="626" y="531" class="txt" font-weight="700" fill="#334155">端侧双监控工具</text>
+  <text x="626" y="551" class="txt">tegrastats (总览) + nvidia-smi (进程)</text>
+</svg>

@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="550" viewBox="0 0 900 550" role="img" aria-labelledby="title desc">
+  <title id="title">FP8 (E4M3) 位结构推导 448 与 INT8 刻度分布对比</title>
+  <desc id="desc">上半部分拆解 FP8 E4M3 的 1 位符号、4 位指数和 3 位尾数如何拼出最大合法数值 448；下半部分对比 INT8 均匀刻度与 FP8 中间密、两边稀的非均匀浮点刻度，解释为何 FP8 更贴合神经网络数值分布。</desc>
+  <defs>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 21px; font-weight: 700; }
+      .subtitle { font-size: 13.5px; fill: #475569; }
+      .sec-title { font-size: 15.5px; font-weight: 700; }
+      .bit-val { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 22px; font-weight: 700; text-anchor: middle; }
+      .bit-idx { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 11px; fill: #64748b; text-anchor: middle; }
+      .mono-bold { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 14px; font-weight: 700; }
+      .note { font-size: 12.5px; fill: #334155; }
+      .small { font-size: 11.5px; fill: #475569; }
+      .tick-lbl { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 11px; fill: #475569; text-anchor: middle; }
+    </style>
+  </defs>
+
+  <rect width="900" height="550" fill="#ffffff" rx="16"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="title">FP8 (E4M3) 为什么最大恰好是 448？以及它为何比 INT8 更保精度</text>
+  <text x="28" y="62" class="subtitle">拆解 8 个二进制位的编码规则，对比 INT8 均匀刻度与 FP8 “中间密、两边稀”的浮点刻度</text>
+
+  <!-- ================= PART 1: Bit Layout ================= -->
+  <rect x="28" y="80" width="844" height="218" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="46" y="106" class="sec-title">1. FP8 (E4M3) 最大合法值的二进制拼装（共 8 bit = 1 字节）</text>
+
+  <!-- Bit 7: Sign (0) -->
+  <text x="150" y="128" class="bit-idx">bit 7 (S)</text>
+  <rect x="112" y="134" width="76" height="48" rx="8" fill="#e2e8f0" stroke="#64748b" stroke-width="1.8"/>
+  <text x="150" y="166" class="bit-val" fill="#334155">0</text>
+
+  <!-- Bits 6..3: Exponent (1 1 1 1) -->
+  <text x="242" y="128" class="bit-idx">bit 6 (E)</text>
+  <rect x="204" y="134" width="76" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8"/>
+  <text x="242" y="166" class="bit-val" fill="#0369a1">1</text>
+
+  <text x="328" y="128" class="bit-idx">bit 5 (E)</text>
+  <rect x="290" y="134" width="76" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8"/>
+  <text x="328" y="166" class="bit-val" fill="#0369a1">1</text>
+
+  <text x="414" y="128" class="bit-idx">bit 4 (E)</text>
+  <rect x="376" y="134" width="76" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8"/>
+  <text x="414" y="166" class="bit-val" fill="#0369a1">1</text>
+
+  <text x="500" y="128" class="bit-idx">bit 3 (E)</text>
+  <rect x="462" y="134" width="76" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8"/>
+  <text x="500" y="166" class="bit-val" fill="#0369a1">1</text>
+
+  <!-- Bits 2..0: Mantissa (1 1 0) -->
+  <text x="592" y="128" class="bit-idx">bit 2 (M)</text>
+  <rect x="554" y="134" width="76" height="48" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="592" y="166" class="bit-val" fill="#6d28d9">1</text>
+
+  <text x="678" y="128" class="bit-idx">bit 1 (M)</text>
+  <rect x="640" y="134" width="76" height="48" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="678" y="166" class="bit-val" fill="#6d28d9">1</text>
+
+  <text x="764" y="128" class="bit-idx">bit 0 (M)</text>
+  <rect x="726" y="134" width="76" height="48" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="764" y="166" class="bit-val" fill="#6d28d9">0</text>
+
+  <!-- Group Brackets & Labels -->
+  <path d="M112 188 V195 H188 V188" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="150" y="213" class="small" text-anchor="middle" font-weight="700" fill="#334155">1 位符号 S</text>
+  <text x="150" y="230" class="small" text-anchor="middle">0 = 正号 (+1)</text>
+
+  <path d="M204 188 V195 H538 V188" fill="none" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="371" y="213" class="small" text-anchor="middle" font-weight="700" fill="#0369a1">4 位指数 E4（偏移 Bias = 7）</text>
+  <text x="371" y="230" class="small" text-anchor="middle">1111₂ = 15 → 倍数 2^(15−7) = 2⁸ = 256</text>
+
+  <path d="M554 188 V195 H802 V188" fill="none" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="678" y="213" class="small" text-anchor="middle" font-weight="700" fill="#6d28d9">3 位尾数 M3（111 留给 NaN）</text>
+  <text x="678" y="230" class="small" text-anchor="middle">最大合法 110₂ → 1 + 0.5 + 0.25 = 1.75</text>
+
+  <!-- Result Banner -->
+  <rect x="46" y="244" width="808" height="42" rx="10" fill="#dcfce7" stroke="#4ade80" stroke-width="1.5"/>
+  <text x="64" y="270" class="mono-bold" fill="#15803d">最大值 = (+1) × 1.75 × 256 = 448</text>
+  <text x="410" y="270" class="note" fill="#166534">|  缩放尺子公式：INT8 用 amax / 127.0 ，FP8 用 amax / 448.0</text>
+
+  <!-- ================= PART 2: Scale Distribution Comparison ================= -->
+  <rect x="28" y="314" width="844" height="218" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="46" y="340" class="sec-title">2. 刻度分布直觉：为什么神经网络偏爱 FP8 而不是 INT8？</text>
+
+  <!-- Row A: INT8 Uniform Grid -->
+  <rect x="46" y="354" width="808" height="72" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.3"/>
+  <text x="62" y="378" class="mono-bold" fill="#b45309">INT8 均匀整数刻度（-127 ~ +127）</text>
+  <text x="410" y="378" class="small" fill="#92400e">每格等宽：个别大离群值拉宽尺子后，0 附近大量小数被压扁归零</text>
+  <line x1="86" y1="402" x2="814" y2="402" stroke="#b45309" stroke-width="2"/>
+  <g stroke="#d97706" stroke-width="1.8">
+    <line x1="86" y1="393" x2="86" y2="411"/>
+    <line x1="116" y1="396" x2="116" y2="408"/>
+    <line x1="147" y1="396" x2="147" y2="408"/>
+    <line x1="177" y1="396" x2="177" y2="408"/>
+    <line x1="207" y1="396" x2="207" y2="408"/>
+    <line x1="238" y1="396" x2="238" y2="408"/>
+    <line x1="268" y1="394" x2="268" y2="410"/>
+    <line x1="298" y1="396" x2="298" y2="408"/>
+    <line x1="329" y1="396" x2="329" y2="408"/>
+    <line x1="359" y1="396" x2="359" y2="408"/>
+    <line x1="389" y1="396" x2="389" y2="408"/>
+    <line x1="420" y1="396" x2="420" y2="408"/>
+    <line x1="450" y1="391" x2="450" y2="413" stroke="#b45309" stroke-width="2.4"/>
+    <line x1="480" y1="396" x2="480" y2="408"/>
+    <line x1="511" y1="396" x2="511" y2="408"/>
+    <line x1="541" y1="396" x2="541" y2="408"/>
+    <line x1="571" y1="396" x2="571" y2="408"/>
+    <line x1="602" y1="396" x2="602" y2="408"/>
+    <line x1="632" y1="394" x2="632" y2="410"/>
+    <line x1="662" y1="396" x2="662" y2="408"/>
+    <line x1="693" y1="396" x2="693" y2="408"/>
+    <line x1="723" y1="396" x2="723" y2="408"/>
+    <line x1="753" y1="396" x2="753" y2="408"/>
+    <line x1="784" y1="396" x2="784" y2="408"/>
+    <line x1="814" y1="393" x2="814" y2="411"/>
+  </g>
+  <text x="86" y="422" class="tick-lbl">-127</text>
+  <text x="268" y="422" class="tick-lbl">-64</text>
+  <text x="450" y="422" class="tick-lbl" font-weight="700">0</text>
+  <text x="632" y="422" class="tick-lbl">+64</text>
+  <text x="814" y="422" class="tick-lbl">+127</text>
+
+  <!-- Row B: FP8 Non-Uniform Grid + Neural Bell Curve -->
+  <rect x="46" y="438" width="808" height="82" rx="10" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.3"/>
+  <text x="62" y="460" class="mono-bold" fill="#0369a1">FP8 (E4M3) 浮点非均匀刻度（-448 ~ +448）</text>
+  <text x="410" y="460" class="small" fill="#075985">0 附近刻度极密（精准罩住正态分布主体），两侧拉宽接住离群大值</text>
+
+  <!-- Subtle Gaussian Bell Curve centered at x=450 -->
+  <path d="M290 494 C365 494, 412 468, 450 468 C488 468, 535 494, 610 494 Z" fill="#bae6fd" opacity="0.55"/>
+  <text x="450" y="479" font-size="10.5" fill="#0369a1" text-anchor="middle" font-weight="700">99% 权重/激活集中区</text>
+
+  <line x1="86" y1="494" x2="814" y2="494" stroke="#0369a1" stroke-width="2"/>
+  <g stroke="#0284c7" stroke-width="1.6">
+    <line x1="86" y1="485" x2="86" y2="503"/>
+    <line x1="168" y1="487" x2="168" y2="501"/>
+    <line x1="242" y1="488" x2="242" y2="500"/>
+    <line x1="300" y1="488" x2="300" y2="500"/>
+    <line x1="342" y1="488" x2="342" y2="500"/>
+    <line x1="372" y1="489" x2="372" y2="499"/>
+    <line x1="394" y1="489" x2="394" y2="499"/>
+    <line x1="410" y1="489" x2="410" y2="499"/>
+    <line x1="422" y1="489" x2="422" y2="499"/>
+    <line x1="431" y1="489" x2="431" y2="499"/>
+    <line x1="438" y1="489" x2="438" y2="499"/>
+    <line x1="444" y1="489" x2="444" y2="499"/>
+    <line x1="450" y1="483" x2="450" y2="505" stroke="#0369a1" stroke-width="2.4"/>
+    <line x1="456" y1="489" x2="456" y2="499"/>
+    <line x1="462" y1="489" x2="462" y2="499"/>
+    <line x1="469" y1="489" x2="469" y2="499"/>
+    <line x1="478" y1="489" x2="478" y2="499"/>
+    <line x1="490" y1="489" x2="490" y2="499"/>
+    <line x1="506" y1="489" x2="506" y2="499"/>
+    <line x1="528" y1="489" x2="528" y2="499"/>
+    <line x1="558" y1="488" x2="558" y2="500"/>
+    <line x1="600" y1="488" x2="600" y2="500"/>
+    <line x1="658" y1="488" x2="658" y2="500"/>
+    <line x1="732" y1="487" x2="732" y2="501"/>
+    <line x1="814" y1="485" x2="814" y2="503"/>
+  </g>
+  <text x="86" y="514" class="tick-lbl">-448</text>
+  <text x="168" y="514" class="tick-lbl">-256</text>
+  <text x="300" y="514" class="tick-lbl">-16</text>
+  <text x="394" y="514" class="tick-lbl">-1</text>
+  <text x="450" y="514" class="tick-lbl" font-weight="700">0</text>
+  <text x="506" y="514" class="tick-lbl">+1</text>
+  <text x="600" y="514" class="tick-lbl">+16</text>
+  <text x="732" y="514" class="tick-lbl">+256</text>
+  <text x="814" y="514" class="tick-lbl">+448</text>
+</svg>

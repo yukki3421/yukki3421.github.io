@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="510" viewBox="0 0 900 510" role="img" aria-labelledby="title desc">
+  <title id="title">ModelOpt 内存替换对比：普通 nn.Linear 改造为带 Q/DQ 的 QuantLinear</title>
+  <desc id="desc">上半部分展示改造前的普通 nn.Linear，输入 x 与权重 W 直接进入 MatMul 得到 BF16 输出；下半部分展示经 mtq.quantize 内存原地替换后的 QuantLinear，分别在输入支路挂载 input_quantizer（Q ÷ Sx 再 DQ × Sx）和在权重支路挂载 weight_quantizer（Q ÷ Sw 再 DQ × Sw），随后再进入 MatMul。</desc>
+  <defs>
+    <marker id="arr-s" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#0284c7"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 21px; font-weight: 700; }
+      .subtitle { font-size: 13.5px; fill: #475569; }
+      .panel-hdr { font-size: 14.5px; font-weight: 700; }
+      .box-hdr { font-size: 13.5px; font-weight: 700; text-anchor: middle; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 12px; fill: #1e293b; text-anchor: middle; }
+      .mono-l { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 12px; fill: #1e293b; }
+      .sub { font-size: 11px; fill: #475569; text-anchor: middle; }
+      .txt { font-size: 12px; fill: #334155; }
+      .tag { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 11px; font-weight: 700; }
+      .edge { fill: none; stroke: #475569; stroke-width: 1.8; marker-end: url(#arr-s); }
+      .edge-b { fill: none; stroke: #0284c7; stroke-width: 1.9; marker-end: url(#arr-b); }
+    </style>
+  </defs>
+
+  <rect width="900" height="510" fill="#ffffff" rx="16"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="title">内存原地替换：普通 nn.Linear → 带 Q/DQ 的 QuantLinear</text>
+  <text x="28" y="62" class="subtitle">不直接改写原始 .ckpt 磁盘文件，而是加载进内存后按配置替换目标层（自动跳过保护的敏感层）</text>
+
+  <!-- ================= TOP PANEL: BEFORE (nn.Linear) ================= -->
+  <rect x="28" y="80" width="844" height="136" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="46" y="105" class="panel-hdr" fill="#334155">改造前：普通 nn.Linear（原版 BF16 推理）</text>
+
+  <!-- Input x -->
+  <rect x="46" y="118" width="136" height="40" rx="8" fill="#fffbeb" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="114" y="143" class="box-hdr" fill="#b45309">输入 x (BF16)</text>
+
+  <!-- Weight W -->
+  <rect x="46" y="166" width="136" height="40" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="114" y="191" class="box-hdr" fill="#334155">权重 W (BF16)</text>
+
+  <!-- Arrows straight to MatMul -->
+  <path d="M182 138 H346 V153 H394" class="edge"/>
+  <path d="M182 186 H346 V171 H394" class="edge"/>
+  <text x="266" y="132" class="sub">原样流入（无量化节点）</text>
+
+  <!-- MatMul -->
+  <rect x="398" y="136" width="144" height="52" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="470" y="159" class="box-hdr" fill="#1d4ed8">矩阵乘 MatMul</text>
+  <text x="470" y="177" class="mono" fill="#1e40af">y = x @ W</text>
+
+  <!-- Arrow to Output -->
+  <path d="M542 162 H592" class="edge"/>
+
+  <!-- Output y -->
+  <rect x="596" y="138" width="128" height="48" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="660" y="160" class="box-hdr" fill="#334155">输出 y (BF16)</text>
+  <text x="660" y="176" class="sub">无损参考基准</text>
+
+  <!-- Right callout note -->
+  <rect x="740" y="122" width="116" height="80" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="798" y="146" class="sub" font-weight="700" fill="#334155">原始 .ckpt</text>
+  <text x="798" y="166" class="sub">仅保存纯权重矩阵</text>
+  <text x="798" y="185" class="sub">不含 Q/DQ 逻辑</text>
+
+  <!-- ================= MIDDLE TRANSITION BADGE ================= -->
+  <line x1="450" y1="216" x2="450" y2="228" stroke="#0284c7" stroke-width="2"/>
+  <rect x="242" y="228" width="416" height="28" rx="14" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.4"/>
+  <text x="450" y="246" class="mono" font-weight="700" fill="#0369a1">mtq.quantize(model, cfg)：内存中原地替换模块（保留敏感层）</text>
+  <path d="M450 256 V272" class="edge-b"/>
+
+  <!-- ================= BOTTOM PANEL: AFTER (QuantLinear) ================= -->
+  <g transform="translate(0, 20)">
+  <rect x="28" y="254" width="844" height="220" rx="14" fill="#f0f9ff" stroke="#38bdf8" stroke-width="1.6"/>
+  <text x="46" y="279" class="panel-hdr" fill="#0369a1">改造后：QuantLinear（在输入与权重双入口挂载 Q → DQ 量化器）</text>
+
+  <!-- Dashed zone: input_quantizer -->
+  <rect x="196" y="290" width="290" height="66" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="208" y="306" class="tag" fill="#b45309">input_quantizer（激活缩放 Sx 来自校准）</text>
+
+  <!-- Input x -->
+  <rect x="46" y="308" width="128" height="42" rx="8" fill="#fffbeb" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="110" y="334" class="box-hdr" fill="#b45309">输入 x (BF16)</text>
+
+  <path d="M174 329 H208" class="edge"/>
+
+  <!-- Q (Sx) -->
+  <rect x="212" y="312" width="114" height="36" rx="7" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="269" y="334" class="mono" font-weight="700" fill="#92400e">Q (÷ Sx)</text>
+
+  <path d="M326 330 H354" class="edge"/>
+
+  <!-- DQ (Sx) -->
+  <rect x="358" y="312" width="116" height="36" rx="7" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="416" y="334" class="mono" font-weight="700" fill="#6d28d9">DQ (× Sx)</text>
+
+  <!-- Dashed zone: weight_quantizer -->
+  <rect x="196" y="366" width="290" height="66" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="208" y="382" class="tag" fill="#0369a1">weight_quantizer（权重缩放 Sw 静态扫出）</text>
+
+  <!-- Weight W -->
+  <rect x="46" y="384" width="128" height="42" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="110" y="410" class="box-hdr" fill="#334155">权重 W (BF16)</text>
+
+  <path d="M174 405 H208" class="edge"/>
+
+  <!-- Q (Sw) -->
+  <rect x="212" y="388" width="114" height="36" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="269" y="410" class="mono" font-weight="700" fill="#1d4ed8">Q (÷ Sw)</text>
+
+  <path d="M326 406 H354" class="edge"/>
+
+  <!-- DQ (Sw) -->
+  <rect x="358" y="388" width="116" height="36" rx="7" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="416" y="410" class="mono" font-weight="700" fill="#6d28d9">DQ (× Sw)</text>
+
+  <!-- Merge arrows into MatMul -->
+  <path d="M474 330 H518 V358 H544" class="edge-b"/>
+  <path d="M474 406 H518 V378 H544" class="edge-b"/>
+
+  <!-- MatMul -->
+  <rect x="548" y="338" width="136" height="60" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="616" y="364" class="box-hdr" fill="#1d4ed8">矩阵乘 MatMul</text>
+  <text x="616" y="384" class="sub" fill="#1e40af">PyTorch 仿真误差</text>
+
+  <!-- Arrow to Output -->
+  <path d="M684 368 H714" class="edge-b"/>
+
+  <!-- Output y -->
+  <rect x="718" y="338" width="136" height="60" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/>
+  <text x="786" y="364" class="box-hdr" fill="#15803d">输出 y (BF16)</text>
+  <text x="786" y="384" class="sub" fill="#166534">可立即对账相似度</text>
+
+  <!-- Bottom note inside QuantLinear panel -->
+  <text x="46" y="458" class="txt" fill="#075985">📌 校准定死每层 Sx / Sw 后：既可另存为带 amax/scale 的量化 ckpt 复用，也可直接导出含 Q/DQ 施工暗号的 .onnx 给 TensorRT 编译。</text>
+  </g>
+</svg>

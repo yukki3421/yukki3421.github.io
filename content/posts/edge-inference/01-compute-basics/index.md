@@ -14,6 +14,9 @@ math: true
 
 <!--more-->
 
+> **专栏导航｜[端侧算力芯片与推理加速]({{< relref "/posts/edge-inference/_index.md" >}})（第 1 / 3 篇）**
+> 下一篇：[端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}}) · 实战篇：[VLA 端侧量化实战与 OpenPi 编译踩坑]({{< relref "/posts/edge-inference/03-openpi-thor-quantization-practice/index.md" >}})
+
 ## 1. 把 AI 大模型装进机器人，端侧芯片要解决什么问题？
 
 ### 1.1 机器人端侧部署的五个硬约束
@@ -205,3 +208,13 @@ $$
 4. 软件栈与量化工具链：记录推理框架（如 TensorRT、CANN、OpenExplorer）、原生支持的数值精度（是否原生支持 `BF16`，以及 `FP8` / `NVFP4` / `INT8` 等低精度格式）、自定义校准集（PTQ Calibration）的易用性、是否支持在 x86 服务器上离线量化与交叉编译（避免端侧编译 OOM），以及对 Transformer / ViT / Diffusion 算子的支持成熟度与公开实测案例。
 5. CPU / MCU 与接口能力：记录 CPU 核数、是否集成实时 MCU、高速网口（`25GbE`）、`GMSL` 相机与 `CAN` 总线能力。
 6. 价格、供货与生态：记录开发套件与量产模组的参考价位、供货周期及长期维护活跃度。
+
+---
+
+## 专栏系列导航
+
+- **所属专栏**：[端侧算力芯片与推理加速（专题目录）]({{< relref "/posts/edge-inference/_index.md" >}})
+- **第一篇（本文）**：端侧推理算力前置基础：FLOPs、TOPS、内存带宽与统一内存
+- **下一篇**：[第二篇｜端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}})
+- **第三篇**：[第三篇｜VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读]({{< relref "/posts/edge-inference/03-openpi-thor-quantization-practice/index.md" >}})
+- **站内强相关**：[大模型显存优化：10 GB 内存零拷贝塞进 7 GB VLA 模型]({{< relref "/posts/model-memory-engineering/01-zero-copy-meta-loading/index.md" >}}) · [π₀ 的 KV cache 到底缓存了什么？]({{< relref "/posts/pi0-kv-cache/index.md" >}})
