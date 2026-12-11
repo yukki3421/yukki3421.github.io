@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="545" viewBox="0 0 860 545" role="img" aria-labelledby="title desc">
+  <title id="title">PyTorch 零拷贝流式加载与权重共享 5 步工程链路</title>
+  <desc id="desc">展示在受限内存上加载大模型的 5 个关键步骤：1. Meta 空壳初始化占 0 字节；2. safetensors 直读 CUDA 显存占 6.96 GiB；3. load_state_dict 配合 assign=True 原位替换指针无额外拷贝；4. 按原始 dtype 恢复 position_ids 和 RoPE inv_freq 等非持久化 Buffer；5. 将 embed_tokens.weight 绑定到 lm_head.weight 省下 0.981 GiB 词表显存。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#475569"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 22px; font-weight: 700; }
+      .subtitle { font-size: 14px; fill: #475569; }
+      .step-num { font-size: 14px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+      .step-title { font-size: 16px; font-weight: 700; }
+      .code { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12.5px; fill: #334155; }
+      .badge-title { font-size: 13px; font-weight: 700; }
+      .badge-sub { font-size: 12.5px; fill: #475569; }
+      .edge { fill: none; stroke: #475569; stroke-width: 2; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="860" height="545" fill="#ffffff" rx="16"/>
+
+  <!-- Header -->
+  <text x="28" y="40" class="title">零拷贝流式加载与权重共享：5 步工程链路</text>
+  <text x="28" y="64" class="subtitle">从 0 字节虚拟骨架到 7.12 GiB 完整前向推理（右侧标注显存变化与真实踩坑点）</text>
+
+  <!-- Step 1 -->
+  <rect x="28" y="84" width="510" height="72" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="56" cy="120" r="15" fill="#475569"/>
+  <text x="56" y="125" class="step-num">1</text>
+  <text x="82" y="112" class="step-title">搭“空气骨架”：Meta 虚拟设备初始化</text>
+  <text x="82" y="138" class="code">with torch.device("meta"): policy = PI05Policy(cfg)</text>
+  <rect x="556" y="84" width="276" height="72" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="572" y="112" class="badge-title" fill="#334155">显存增量：0 B</text>
+  <text x="572" y="136" class="badge-sub">只建模块树和 shape / dtype 元数据</text>
+
+  <path d="M283 156 V176" class="edge"/>
+
+  <!-- Step 2 -->
+  <rect x="28" y="178" width="510" height="72" rx="12" fill="#e0f2fe" stroke="#7dd3fc" stroke-width="1.5"/>
+  <circle cx="56" cy="214" r="15" fill="#0284c7"/>
+  <text x="56" y="219" class="step-num">2</text>
+  <text x="82" y="206" class="step-title">单份流式直读：safetensors 直接落 CUDA</text>
+  <text x="82" y="232" class="code">safe_open(sf_path, framework="pt", device="cuda")</text>
+  <rect x="556" y="178" width="276" height="72" rx="12" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.2"/>
+  <text x="572" y="206" class="badge-title" fill="#0369a1">显存增量：+6.96 GiB</text>
+  <text x="572" y="230" class="badge-sub">跳过 CPU 中转副本，统一内存省一半</text>
+
+  <path d="M283 250 V270" class="edge"/>
+
+  <!-- Step 3 -->
+  <rect x="28" y="272" width="510" height="72" rx="12" fill="#e0f2fe" stroke="#7dd3fc" stroke-width="1.5"/>
+  <circle cx="56" cy="308" r="15" fill="#0284c7"/>
+  <text x="56" y="313" class="step-num">3</text>
+  <text x="82" y="300" class="step-title">原位指针挂接：assign=True 零拷贝替换</text>
+  <text x="82" y="326" class="code">policy.load_state_dict(sd, strict=False, assign=True)</text>
+  <rect x="556" y="272" width="276" height="72" rx="12" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.2"/>
+  <text x="572" y="300" class="badge-title" fill="#0369a1">显存增量：~0 B</text>
+  <text x="572" y="324" class="badge-sub">直接换引用而非 copy_()，立删临时字典</text>
+
+  <path d="M283 344 V364" class="edge"/>
+
+  <!-- Step 4 -->
+  <rect x="28" y="366" width="510" height="72" rx="12" fill="#fef3c7" stroke="#fbbf24" stroke-width="1.5"/>
+  <circle cx="56" cy="402" r="15" fill="#d97706"/>
+  <text x="56" y="407" class="step-num">4</text>
+  <text x="82" y="394" class="step-title">恢复非持久化 Buffer（极易遗漏！）</text>
+  <text x="82" y="420" class="code">position_ids = arange(...) ; inv_freq = 1 / base**(2i/d)</text>
+  <rect x="556" y="366" width="276" height="72" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
+  <text x="572" y="394" class="badge-title" fill="#b45309">踩坑警报：保留原 dtype</text>
+  <text x="572" y="418" class="badge-sub">勿盲目填 0 或改 dtype，否则报错/算歪</text>
+
+  <path d="M283 438 V458" class="edge"/>
+
+  <!-- Step 5 -->
+  <rect x="28" y="460" width="510" height="72" rx="12" fill="#dcfce7" stroke="#4ade80" stroke-width="1.5"/>
+  <circle cx="56" cy="496" r="15" fill="#16a34a"/>
+  <text x="56" y="501" class="step-num">5</text>
+  <text x="82" y="488" class="step-title">词表共享权重绑定（Weight Tying）</text>
+  <text x="82" y="514" class="code">embed_tokens.weight = lm_head.weight</text>
+  <rect x="556" y="460" width="276" height="72" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+  <text x="572" y="488" class="badge-title" fill="#15803d">直接省下 0.981 GiB</text>
+  <text x="572" y="512" class="badge-sub">safetensors 不存重复共享张量，手动重绑</text>
+</svg>
