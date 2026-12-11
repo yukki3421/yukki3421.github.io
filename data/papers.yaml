@@ -121,6 +121,15 @@
   focus: 跨任务、跨本体和新技能的能力从哪里来？
   direction: OpenVLA 复用视觉语言预训练，LingBot-VLA 2.0 引入空间和动态蒸馏，DreamZero 联合预测视频与动作。对照时可分别留出新物体、新运动和新本体，区分零样本与少样本适配，长程任务同时记录阶段进展和完整成功率。
   papers:
+    - name: LAP
+      venue: arXiv 预印本 · 2026
+      source: https://arxiv.org/abs/2602.10556v2
+      question: 怎样用现有机器人示范训练 VLA，让它在未见本体上直接执行任务？
+      method: 从末端轨迹按模板生成语言动作监督 VLM，同时用流匹配动作专家学习连续控制。
+      evidence: 在三种预训练未见的机械臂上平均零样本成功率约 52%，约为最强复刻基线的两倍。
+      notes:
+        - path: /posts/lap
+          label: 语言动作、流匹配与零样本迁移
     - name: OpenVLA
       venue: CoRL 2024
       venue_url: https://proceedings.mlr.press/v270/kim25c.html
