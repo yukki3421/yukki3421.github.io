@@ -43,7 +43,11 @@ g_{\mathrm{past}}&=\epsilon_\theta(A_t^{(k)},k,O_{t-\Delta t}),\\
 \end{aligned}
 $$
 
-两份输出都是噪声预测，形状与动作块相同。**括号里的差值来自观测条件的改变。** 比如同一个坐标，过去观测下预测为 `0.10`，当前观测下预测为 `0.30`。取 \(w=1\)，就沿这次变化再加 `0.20`，把 `0.50` 交给 DDIM。DDIM 更新一次动作块，下一轮再用更新后的样本重复这三行。\(w=0\) 时，公式给出的就是原版 DP 的预测。[论文式（10）](https://arxiv.org/html/2510.12392v1#S3.SS1) · [采样循环源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L107)
+**每轮是两次噪声预测、一次 DDIM 更新。** U-Net 先分别输出当前观测下的 \\(g_{\mathrm{now}}\\) 和过去观测下的 \\(g_{\mathrm{past}}\\)。两份噪声预测都和带噪动作块同形状，在第一篇的 Push-T 示例中都是 `[B,16,2]`。等两份预测都得到以后，采样循环在 **U-Net 外部** 按公式第三行逐元素合成为一份 \\(\hat\epsilon_{\mathrm{SG}}\\)。
+
+DDIM 这时接收**原来的带噪动作块 \\(A_t^{(k)}\\)、当前扩散步 \\(k\\) 和合成后的噪声预测 \\(\hat\epsilon_{\mathrm{SG}}\\)**。它按调度器选定的下一档 \\(j<k\\) 更新一次，得到下一轮的带噪动作块 \\(A_t^{(j)}\\)。下一轮用这个更新后的动作块，再分别做两次噪声预测。[第一篇 §4｜DDIM 怎样更新动作块]({{< relref "/posts/sgac/01-diffusion-policy/index.md" >}}#4-ddim-怎样用噪声预测更新动作块) · [采样循环源码](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L121)
+
+例如，动作块中同一个元素的噪声预测在过去观测下是 0.10，在当前观测下是 0.30。取 \\(w=1\\)，SG 先算出 \\(0.30+(0.30-0.10)=0.50\\)。DDIM 用 0.50 作为这个元素的噪声预测来更新动作块。取 \\(w=0\\) 时，交给 DDIM 的就是原版 DP 使用的当前观测预测 \\(g_{\mathrm{now}}\\)。[论文式（10）](https://arxiv.org/html/2510.12392v1#S3.SS1)
 
 ### 2.2 窗口有几帧，与窗口相隔几步
 
@@ -54,7 +58,7 @@ $$
 | 当前窗口 \(O_{10}\) | 第 9、10 帧 |
 | 过去窗口 \(O_9\) | 第 8、9 帧 |
 
-**窗口长度 \(L=2\) 决定每路看几帧，\(\Delta t=1\) 决定两路错开几帧。** 一次生成动作块时，这两个窗口都固定。DDIM 循环里反复变化的是带噪动作块和扩散等级。在论文的表述里，两路预测可以放在同一个 batch。开源低维 U-Net 的对应分支会在两路输入有差异时分别调用模型，然后只做一次 `scheduler.step(...)`。[论文 §3.1](https://arxiv.org/html/2510.12392v1#S3.SS1) · [低维 U-Net 实现](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L121)
+**窗口长度 \(L=2\) 决定每路看几帧，\(\Delta t=1\) 决定两路错开几帧。** 一次生成动作块时，这两个窗口都固定。DDIM 循环里反复变化的是带噪动作块和扩散等级。在论文的表述里，两路预测可以放在同一个 batch。开源低维 U-Net 的对应分支会在两路输入有差异时分别调用同一个模型。[论文 §3.1](https://arxiv.org/html/2510.12392v1#S3.SS1) · [低维 U-Net 实现](https://github.com/junhyukso/SGAC/blob/b885b0acfca214c30a65e1ae24323d3b98c82e76/dp/diffusion_policy/policy/diffusion_unet_lowdim_policy.py#L121)
 
 ## 3. 为什么这种组合可能有效？
 
