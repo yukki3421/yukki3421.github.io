@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import textwrap
+import urllib.parse
+from pathlib import Path
+
+import cairosvg
+import requests
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+CJK_FONT_CANDIDATES = [
+    Path("/root/.local/share/fonts/NotoSansCJKsc-Regular.otf"),
+    Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+    Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+]
+
+
+def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for p in CJK_FONT_CANDIDATES:
+        if p.exists():
+            try:
+                return ImageFont.truetype(str(p), size=size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
+def _flatten_to_white(img: Image.Image) -> Image.Image:
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        rgba = img.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        bg.paste(rgba, mask=rgba.split()[3])
+        return bg.convert("RGB")
+    if img.mode != "RGB":
+        return img.convert("RGB")
+    return img
+
+
+def rasterize_svg_bytes(svg_bytes: bytes, scale: float = 2.0) -> bytes:
+    png_bytes = cairosvg.svg2png(bytestring=svg_bytes, scale=scale)
+    img = Image.open(io.BytesIO(png_bytes))
+    img = _flatten_to_white(img)
+    out = io.BytesIO()
+    img.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def prepare_wechat_image(
+    source: Path | bytes,
+    filename_hint: str = "image.png",
+    max_bytes: int = 920_000,
+    max_width: int = 1400,
+) -> tuple[bytes, str]:
+    """Convert any local image (PNG/JPG/WEBP/SVG/GIF) to WeChat-compatible PNG/JPG under 1MB."""
+    if isinstance(source, Path):
+        raw = source.read_bytes()
+        ext = source.suffix.lower()
+        stem = source.stem
+    else:
+        raw = source
+        ext = Path(filename_hint).suffix.lower() or ".png"
+        stem = Path(filename_hint).stem or "image"
+
+    if ext == ".svg":
+        raw = rasterize_svg_bytes(raw, scale=2.0)
+        ext = ".png"
+
+    img = Image.open(io.BytesIO(raw))
+    img = ImageOps.exif_transpose(img)
+    img = _flatten_to_white(img)
+
+    if img.width > max_width:
+        ratio = max_width / float(img.width)
+        img = img.resize((max_width, max(1, int(img.height * ratio))), Image.Resampling.LANCZOS)
+
+    # Try PNG first (crisper for charts/diagrams/formulas)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    data = buf.getvalue()
+    if len(data) <= max_bytes:
+        return data, f"{stem}.png"
+
+    # Fallback to high-quality JPEG, stepping down quality/width if needed
+    for quality in (92, 85, 78, 70):
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=quality, optimize=True)
+        data = buf.getvalue()
+        if len(data) <= max_bytes:
+            return data, f"{stem}.jpg"
+
+    # Last resort: shrink width
+    cur = img
+    while len(data) > max_bytes and cur.width > 480:
+        cur = cur.resize((int(cur.width * 0.8), max(1, int(cur.height * 0.8))), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        cur.save(buf, format="JPEG", quality=75, optimize=True)
+        data = buf.getvalue()
+    return data, f"{stem}.jpg"
+
+
+def render_latex_to_png(tex: str, display: bool, cache_dir: Path) -> bytes:
+    """Render a LaTeX formula to crisp PNG bytes via CodeCogs with local disk cache."""
+    math_cache = cache_dir / "math"
+    math_cache.mkdir(parents=True, exist_ok=True)
+    cleaned = tex.strip()
+    key = hashlib.sha256(f"{'D' if display else 'I'}:{cleaned}".encode("utf-8")).hexdigest()
+    cache_path = math_cache / f"{key}.png"
+    if cache_path.exists():
+        return cache_path.read_bytes()
+
+    dpi = 220 if display else 155
+    prefix = f"\\dpi{{{dpi}}}\\bg{{white}}"
+    if display:
+        query_tex = f"{prefix}\\displaystyle {cleaned}"
+    else:
+        query_tex = f"{prefix}{cleaned}"
+
+    encoded = urllib.parse.quote(query_tex, safe="")
+    url = f"https://latex.codecogs.com/png.image?{encoded}"
+    resp = requests.get(url, timeout=25)
+    resp.raise_for_status()
+    raw = resp.content
+
+    # Add subtle padding so formulas don't look cramped
+    img = Image.open(io.BytesIO(raw))
+    img = _flatten_to_white(img)
+    pad_x = 14 if display else 4
+    pad_y = 10 if display else 3
+    canvas = Image.new("RGB", (img.width + pad_x * 2, img.height + pad_y * 2), (255, 255, 255))
+    canvas.paste(img, (pad_x, pad_y))
+    out = io.BytesIO()
+    canvas.save(out, format="PNG", optimize=True)
+    png_bytes = out.getvalue()
+    cache_path.write_bytes(png_bytes)
+    return png_bytes
+
+
+def render_mermaid_to_png(code: str, cache_dir: Path) -> bytes:
+    """Render a Mermaid diagram to PNG bytes via mermaid.ink with local disk cache."""
+    mermaid_cache = cache_dir / "mermaid"
+    mermaid_cache.mkdir(parents=True, exist_ok=True)
+    cleaned = code.strip()
+    key = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
+    cache_path = mermaid_cache / f"{key}.png"
+    if cache_path.exists():
+        return cache_path.read_bytes()
+
+    state = json.dumps({"code": cleaned, "mermaid": {"theme": "default"}}, ensure_ascii=False)
+    b64 = base64.urlsafe_b64encode(state.encode("utf-8")).decode("ascii")
+    url = f"https://mermaid.ink/img/{b64}?type=png&bgColor=FFFFFF"
+    resp = requests.get(url, timeout=30)
+    resp.raise_for_status()
+    png_bytes, _ = prepare_wechat_image(resp.content, filename_hint=f"mermaid-{key[:8]}.png")
+    cache_path.write_bytes(png_bytes)
+    return png_bytes
+
+
+def build_cover_image(
+    source_path: Path | None,
+    title: str,
+    account_name: str,
+    subtitle: str = "",
+) -> tuple[bytes, str]:
+    """Create a 900x383 (2.35:1) cover image for WeChat Draft Box."""
+    target_w, target_h = 900, 383
+
+    if source_path and source_path.exists():
+        raw = source_path.read_bytes()
+        if source_path.suffix.lower() == ".svg":
+            raw = rasterize_svg_bytes(raw, scale=2.0)
+        img = Image.open(io.BytesIO(raw))
+        img = ImageOps.exif_transpose(img)
+        img = _flatten_to_white(img)
+
+        # Fit inside a clean light frame if aspect ratio differs dramatically (typical for paper diagrams)
+        src_ratio = img.width / float(img.height)
+        dst_ratio = target_w / float(target_h)
+        if 1.6 <= src_ratio <= 3.0:
+            fitted = ImageOps.fit(img, (target_w, target_h), method=Image.Resampling.LANCZOS)
+        else:
+            canvas = Image.new("RGB", (target_w, target_h), (248, 250, 252))
+            pad = 24
+            contained = ImageOps.contain(
+                img, (target_w - pad * 2, target_h - pad * 2), method=Image.Resampling.LANCZOS
+            )
+            x = (target_w - contained.width) // 2
+            y = (target_h - contained.height) // 2
+            canvas.paste(contained, (x, y))
+            fitted = canvas
+    else:
+        # Generate a minimalist deep-navy scholarly cover card
+        fitted = Image.new("RGB", (target_w, target_h), (17, 24, 39))
+        draw = ImageDraw.Draw(fitted)
+        # Subtle top/left accent rule
+        draw.rectangle([0, 0, target_w, 8], fill=(30, 64, 115))
+        draw.rectangle([64, 68, 70, 315], fill=(96, 165, 250))
+
+        brand_font = _load_font(22)
+        title_font = _load_font(38)
+        sub_font = _load_font(20)
+
+        draw.text((92, 68), account_name or "技术笔记", fill=(147, 197, 253), font=brand_font)
+
+        # Wrap title cleanly for CJK + Latin
+        wrapped_lines: list[str] = []
+        line = ""
+        for ch in title.strip():
+            line += ch
+            if len(line) >= 18:
+                wrapped_lines.append(line)
+                line = ""
+        if line:
+            wrapped_lines.append(line)
+        wrapped_lines = wrapped_lines[:3]
+
+        y = 122
+        for wl in wrapped_lines:
+            draw.text((92, y), wl, fill=(248, 250, 252), font=title_font)
+            y += 54
+
+        if subtitle:
+            short_sub = textwrap.shorten(subtitle.strip(), width=42, placeholder="…")
+            draw.text((92, 294), short_sub, fill=(156, 163, 175), font=sub_font)
+
+    out = io.BytesIO()
+    fitted.save(out, format="JPEG", quality=90, optimize=True)
+    return out.getvalue(), "cover.jpg"

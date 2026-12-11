@@ -15,3 +15,12 @@ Thumbs.db
 
 # Dependencies
 /themes/*/node_modules/
+
+# WeChat sync tool runtime & secrets
+/scripts/wechat_sync/.env
+/scripts/wechat_sync/.venv/
+/scripts/wechat_sync/.cache/
+/scripts/wechat_sync/preview/
+/scripts/wechat_sync/sync_state.json
+__pycache__/
+*.pyc
