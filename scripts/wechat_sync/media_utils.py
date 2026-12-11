@@ -104,30 +104,41 @@ def prepare_wechat_image(
 
 
 def render_latex_to_png(tex: str, display: bool, cache_dir: Path) -> bytes:
-    """Render a LaTeX formula to crisp PNG bytes via CodeCogs with local disk cache."""
+    """Render a LaTeX formula to crisp 2x retina PNG bytes (Zhihu MathJax SVG primary, CodeCogs fallback)."""
     math_cache = cache_dir / "math"
     math_cache.mkdir(parents=True, exist_ok=True)
     cleaned = tex.strip()
-    key = hashlib.sha256(f"{'D' if display else 'I'}:{cleaned}".encode("utf-8")).hexdigest()
+    key = hashlib.sha256(f"v2:{'D' if display else 'I'}:{cleaned}".encode("utf-8")).hexdigest()
     cache_path = math_cache / f"{key}.png"
     if cache_path.exists():
         return cache_path.read_bytes()
 
-    dpi = 220 if display else 155
-    prefix = f"\\dpi{{{dpi}}}\\bg{{white}}"
-    if display:
-        query_tex = f"{prefix}\\displaystyle {cleaned}"
-    else:
-        query_tex = f"{prefix}{cleaned}"
+    raw_png: bytes | None = None
+    headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
 
-    encoded = urllib.parse.quote(query_tex, safe="")
-    url = f"https://latex.codecogs.com/png.image?{encoded}"
-    resp = requests.get(url, timeout=25)
-    resp.raise_for_status()
-    raw = resp.content
+    # Primary: Zhihu MathJax SVG endpoint (fast & reliable in China, full MathJax support)
+    try:
+        zhihu_tex = f"\\displaystyle {cleaned}" if display else cleaned
+        zhihu_url = f"https://www.zhihu.com/equation?tex={urllib.parse.quote(zhihu_tex, safe='')}"
+        resp = requests.get(zhihu_url, headers=headers, timeout=(5, 10))
+        resp.raise_for_status()
+        if b"<svg" in resp.content[:512]:
+            scale = 2.6 if display else 2.0
+            raw_png = rasterize_svg_bytes(resp.content, scale=scale)
+    except Exception:
+        raw_png = None
 
-    # Add subtle padding so formulas don't look cramped
-    img = Image.open(io.BytesIO(raw))
+    # Fallback: CodeCogs PNG
+    if raw_png is None:
+        dpi = 220 if display else 155
+        prefix = f"\\dpi{{{dpi}}}\\bg{{white}}"
+        query_tex = f"{prefix}\\displaystyle {cleaned}" if display else f"{prefix}{cleaned}"
+        url = f"https://latex.codecogs.com/png.image?{urllib.parse.quote(query_tex, safe='')}"
+        resp = requests.get(url, headers=headers, timeout=(6, 12))
+        resp.raise_for_status()
+        raw_png = resp.content
+
+    img = Image.open(io.BytesIO(raw_png))
     img = _flatten_to_white(img)
     pad_x = 14 if display else 4
     pad_y = 10 if display else 3
