@@ -96,11 +96,16 @@ def try_inline_math_to_html(tex: str) -> str | None:
     def _stash_upright(m: re.Match) -> str:
         cmd, inner = m.group(1), m.group(2)
         tok = f"@@UP{len(upright_tokens)}@@"
-        style = "font-style:normal; font-weight:700;" if cmd == "mathbf" else "font-style:normal;"
+        if cmd == "mathbf":
+            style = "font-style:normal; font-weight:700;"
+        elif cmd == "texttt":
+            style = "font-family:Menlo,Monaco,Consolas,monospace; font-size:13.5px; font-style:normal; background:#f1f5f9; padding:1px 4px; border-radius:3px;"
+        else:
+            style = "font-style:normal;"
         upright_tokens.append((tok, f'<span style="{style}">{html.escape(inner)}</span>'))
         return tok
 
-    s = re.sub(r"\\(mathrm|text|operatorname|mathbf)\{([^{}]+)\}", _stash_upright, s)
+    s = re.sub(r"\\(mathrm|text|operatorname|mathbf|texttt)\{([^{}]+)\}", _stash_upright, s)
 
     # Replace known LaTeX spacing commands
     s = s.replace(r"\,", " ").replace(r"\;", " ").replace(r"\:", " ").replace(r"\!", "")
@@ -554,12 +559,32 @@ def render_post_to_wechat(
         for p in bq.find_all("p"):
             p["style"] = "margin:4px 0; font-size:14px; line-height:1.75; color:#475569; text-align:left;"
 
-    for ul in soup.find_all("ul"):
-        ul["style"] = f"margin:10px 0 16px; padding-left:22px; color:{TEXT_MAIN}; font-size:15px; line-height:1.8;"
-    for ol in soup.find_all("ol"):
-        ol["style"] = f"margin:10px 0 16px; padding-left:22px; color:{TEXT_MAIN}; font-size:15px; line-height:1.8;"
+    for lst in soup.find_all(["ul", "ol"]):
+        lst["style"] = f"margin:10px 0 16px; padding-left:24px; color:{TEXT_MAIN}; font-size:15px; line-height:1.8;"
+        # Remove whitespace-only text nodes between <li> tags (WeChat turns them into empty ghost bullets!)
+        for child in list(lst.contents):
+            if isinstance(child, NavigableString) and not str(child).strip():
+                child.extract()
+
     for li in soup.find_all("li"):
         li["style"] = "margin:6px 0; line-height:1.75; text-align:left;"
+        # Unwrap direct <p> children so WeChat does not split list items into extra lines/bullets
+        for p_child in list(li.find_all("p", recursive=False)):
+            p_child.unwrap()
+        # Strip leading/trailing whitespace nodes inside <li>
+        while li.contents and isinstance(li.contents[0], NavigableString) and not str(li.contents[0]).strip():
+            li.contents[0].extract()
+        while li.contents and isinstance(li.contents[-1], NavigableString) and not str(li.contents[-1]).strip():
+            li.contents[-1].extract()
+        # Wrap contents in a single <section> so inline <span>/<strong> at start never triggers a line break
+        inner_nodes = list(li.contents)
+        sec = soup.new_tag(
+            "section",
+            style=f"margin:0; font-size:15px; line-height:1.75; color:{TEXT_MAIN}; text-align:left;",
+        )
+        for n in inner_nodes:
+            sec.append(n.extract())
+        li.append(sec)
 
     for hr in soup.find_all("hr"):
         hr["style"] = f"border:none; border-top:1px solid {BORDER_COLOR}; margin:24px 0;"
@@ -589,6 +614,10 @@ def render_post_to_wechat(
             bg = "#ffffff" if idx % 2 == 1 else "#fafcff"
             for td in tr.find_all("td"):
                 td["style"] = f"padding:8px 10px; border:1px solid {BORDER_COLOR}; background:{bg};"
+        for container in [table, *table.find_all(["thead", "tbody", "tr"])]:
+            for child in list(container.contents):
+                if isinstance(child, NavigableString) and not str(child).strip():
+                    child.extract()
         wrapper = soup.new_tag("section", style="margin:16px 0; overflow-x:auto;")
         table.wrap(wrapper)
 
