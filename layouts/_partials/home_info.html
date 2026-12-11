@@ -27,6 +27,14 @@
   {{ partial "paper_topics.html" .RelPermalink }}
 </section>
 {{- end }}
+{{- if site.Data.columns }}
+<section class="paper-home" aria-labelledby="column-home-title">
+  <header class="paper-home-heading">
+    <h2 id="column-home-title">工程与专题导航</h2>
+  </header>
+  {{ partial "column_topics.html" . }}
+</section>
+{{- end }}
 <header class="home-posts-heading" id="latest-posts">
   <h2>最新文章</h2>
   {{- with site.GetPage "/posts" }}

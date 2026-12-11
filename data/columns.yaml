@@ -1,0 +1,12 @@
+- path: /posts/edge-inference
+  title: 端侧算力与推理加速
+  focus: 算力带宽、量化编译与 Jetson / OpenPi 端侧实战
+- path: /posts/model-memory-engineering
+  title: 大模型显存优化
+  focus: Meta 零拷贝加载、统一内存与受限显存工程
+- path: /posts/机器人真机部署踩坑
+  title: 机器人真机部署踩坑
+  focus: 语义错位、接口陷阱与真机现场排错记录
+- path: /posts/LingBot VLA系列
+  title: LingBot VLA 系列
+  focus: LingBot VLA 架构原理、训练与实机部署指南

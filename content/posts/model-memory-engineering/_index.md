@@ -14,5 +14,7 @@ description: "记录 PyTorch 大模型与 VLA 在受限内存/显存下的零拷
 
 ## 站内关联阅读
 
+- [端侧算力芯片与推理加速（专题目录）]({{< relref "/posts/edge-inference/_index.md" >}})（硬件基础、量化编译原理与 OpenPi 端侧实战专栏）
+- [VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读]({{< relref "/posts/edge-inference/03-openpi-thor-quantization-practice/index.md" >}})
 - [π₀ 的 KV cache 到底缓存了什么？从 LLM 自回归到动作流匹配]({{< relref "/posts/pi0-kv-cache/index.md" >}})
 - [机器人真机部署踩坑]({{< relref "/posts/机器人真机部署踩坑/_index.md" >}})

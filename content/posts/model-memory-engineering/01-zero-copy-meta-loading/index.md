@@ -279,3 +279,14 @@ def load_pi05_zero_copy(model_dir: str, sf_path: str):
 3. **确认单份直读 + 原位挂接**：优先使用 `safetensors` 直接指定目标 `device`，配合 `load_state_dict(..., assign=True)`，加载后立刻释放临时字典引用；
 4. **扫一遍残留的 `meta` 张量**：加载完后必须写断言遍历 `named_parameters()` 与 `named_buffers()`，检查两类漏网之鱼——**共享权重（如 `embed_tokens` / `lm_head`）** 和 **非持久化 Buffer（如 `position_ids` / `inv_freq`）**，严禁盲目全填 0 或改坏 `dtype`；
 5. **在真机上加 `oom_score_adj = 1000`**：把压测脚本设为最高 OOM 优先级，守住机器人底盘与机械臂控制进程的安全底线。
+
+---
+
+## 站内关联阅读
+
+- **所属专栏**：[大模型显存优化与低内存部署（专栏目录）]({{< relref "/posts/model-memory-engineering/_index.md" >}})
+- **姊妹专栏**：[端侧算力芯片与推理加速（专题目录）]({{< relref "/posts/edge-inference/_index.md" >}})
+  - [第一篇｜端侧推理算力前置基础：FLOPs、TOPS、内存带宽与统一内存]({{< relref "/posts/edge-inference/01-compute-basics/index.md" >}})
+  - [第二篇｜端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}})
+  - [第三篇｜VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读]({{< relref "/posts/edge-inference/03-openpi-thor-quantization-practice/index.md" >}})
+- **算法推理机制**：[π₀ 的 KV cache 到底缓存了什么？]({{< relref "/posts/pi0-kv-cache/index.md" >}})

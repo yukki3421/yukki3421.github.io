@@ -345,3 +345,10 @@ $$
 - [OpenPI `pi0.py`：输入分块、注意力掩码、训练与采样](https://github.com/Physical-Intelligence/openpi/blob/215abfb217dbac7d5f1273282331b9b1866c0479/src/openpi/models/pi0.py)。
 - [OpenPI `gemma.py`：专家投影、RoPE、KV 拼接与逐层缓存](https://github.com/Physical-Intelligence/openpi/blob/215abfb217dbac7d5f1273282331b9b1866c0479/src/openpi/models/gemma.py)。
 - [OpenPI `pi0_config.py`：基础 π₀ 与 π₀.₅ 配置边界](https://github.com/Physical-Intelligence/openpi/blob/215abfb217dbac7d5f1273282331b9b1866c0479/src/openpi/models/pi0_config.py)。
+
+## 站内关联阅读
+
+- [端侧算力芯片与推理加速（专题目录）]({{< relref "/posts/edge-inference/_index.md" >}})：从硬件带宽、量化编译原理到 OpenPi 端侧实战的系列笔记
+  - [第二篇｜端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}})
+  - [第三篇｜VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读]({{< relref "/posts/edge-inference/03-openpi-thor-quantization-practice/index.md" >}})
+- [大模型显存优化：在 10 GB 可用内存里塞进 7 GB VLA 模型]({{< relref "/posts/model-memory-engineering/01-zero-copy-meta-loading/index.md" >}})
