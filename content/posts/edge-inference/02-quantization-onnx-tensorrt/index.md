@@ -137,7 +137,7 @@ $$
 进一步看缩放粒度的分工——**为什么权重可以“逐通道（Per-Channel）”每列配 1 把尺子，而激活通常只能整层共用 1 把尺子？** 答案藏在矩阵乘法的点积公式里：
 
 $$
-y_j = \sum_{k} x_k \cdot W_{k,j} \approx (\text{act\_scale} \cdot \text{w\_scale}_j) \times \sum_{k} (x_{\text{int},k} \cdot W_{\text{int},k,j})
+y_j = \sum_{k} x_k \cdot W_{k,j} \approx (\mathrm{act\_scale} \cdot \mathrm{w\_scale}_j) \times \sum_{k} (x_{\text{int},k} \cdot W_{\text{int},k,j})
 $$
 
 - **权重 `W`（按输出通道 / 每列 `j` 配 `w_scale[j]`）**：因为 `j` 落在求和号 \(\sum_k\) 外面，每个输出通道各自独享 1 把尺子完全不破坏内部的纯整数累加，既能防止“某一列的大数毁掉全层小数”，多存下来的几千个 `FP32 scale` 也只占几 KB（不到省下显存的 `0.05%`）；
@@ -164,7 +164,7 @@ $$
 | **`act2_scale`** | **第 2 层输入激活 `h1` 的专属尺子** | 同批校准集空跑时，顺手统计 `h1` 见过的最大值定死 | 把 `h1_trt` 压成 `h1_int8`，以及第 2 层还原尺度 |
 | **`W2` / `W2_int8`、`w2_scale`** | 第 2 层权重及其专属尺子 | 同 `W1`，离线静态扫描定死 | 第 2 层矩阵乘与最终动作还原 |
 | **`acc2_int32` → `y_trt`** | 第 2 层整数累加结果 → 最终动作小数输出 | 算完 `h1_int8 @ W2_int8` 后乘 `(act2_scale × w2_scale)` | 输出机械臂动作（如 `[dx, dy, gripper]`） |
-| **融合常数 `M`** | TensorRT 把第 1 层末尾 3 步压成 1 步的系数 | 编译期提前算死：\(M = \frac{\text{act1\_scale} \times \text{w1\_scale}}{\text{act2\_scale}}\) | 替代“还原小数→ReLU→再量化”的显存往返 |
+| **融合常数 `M`** | TensorRT 把第 1 层末尾 3 步压成 1 步的系数 | 编译期提前算死：\(M = \frac{\mathrm{act1\_scale} \times \mathrm{w1\_scale}}{\mathrm{act2\_scale}}\) | 替代“还原小数→ReLU→再量化”的显存往返 |
 
 对照上图与变量表，三个最常见疑问立刻迎刃而解：
 
@@ -176,7 +176,7 @@ $$
    因为 `ReLU` **只认正负号、不挑正数倍缩放单位**（对任意正数 \(k\)，总有 \(\text{ReLU}(a\cdot k) = \text{ReLU}(a)\cdot k\)）。因此 TensorRT 会在编译期提前把合并常数
 
    $$
-   M = \frac{\text{act1\_scale} \times \text{w1\_scale}}{\text{act2\_scale}}
+   M = \frac{\mathrm{act1\_scale} \times \mathrm{w1\_scale}}{\mathrm{act2\_scale}}
    $$
 
    直接算死：算完 `acc1_int32` 后一步完成“乘 `M` + `ReLU` + `round/clip`”，直接吐出第 2 层要吃的 `h1_int8`——**数学结果与分 3 步完全等价，却直接省掉了中间小数 `h1_trt` 写回外部显存再读回来的带宽开销！**
