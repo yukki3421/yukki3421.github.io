@@ -41,7 +41,36 @@ def _flatten_to_white(img: Image.Image) -> Image.Image:
     return img
 
 
+_SUB_DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+_SUP_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+
+
+def _normalize_svg_subscripts(svg_bytes: bytes) -> bytes:
+    """Replace Unicode subscript/superscript digits (missing in Noto Sans CJK SC) with SVG <tspan>."""
+    try:
+        s = svg_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return svg_bytes
+    if not any(ch in s for ch in "₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹"):
+        return svg_bytes
+    import re
+    s = re.sub(
+        r"([₀₁₂₃₄₅₆₇₈₉]+)([^<]?)",
+        lambda m: f'<tspan font-size="0.68em" dy="0.22em">{m.group(1).translate(_SUB_DIGITS)}</tspan>'
+        + (f'<tspan dy="-0.22em">{m.group(2)}</tspan>' if m.group(2) else ""),
+        s,
+    )
+    s = re.sub(
+        r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)([^<]?)",
+        lambda m: f'<tspan font-size="0.68em" dy="-0.32em">{m.group(1).translate(_SUP_DIGITS)}</tspan>'
+        + (f'<tspan dy="0.32em">{m.group(2)}</tspan>' if m.group(2) else ""),
+        s,
+    )
+    return s.encode("utf-8")
+
+
 def rasterize_svg_bytes(svg_bytes: bytes, scale: float = 2.0) -> bytes:
+    svg_bytes = _normalize_svg_subscripts(svg_bytes)
     png_bytes = cairosvg.svg2png(bytestring=svg_bytes, scale=scale)
     img = Image.open(io.BytesIO(png_bytes))
     img = _flatten_to_white(img)
