@@ -268,6 +268,7 @@ def main() -> None:
             title=rendered.title,
             account_name=args.account_name,
             subtitle=rendered.digest,
+            tags=rendered.tags,
         )
 
         st = rendered.stats

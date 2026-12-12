@@ -200,26 +200,59 @@ def render_mermaid_to_png(code: str, cache_dir: Path) -> bytes:
     return png_bytes
 
 
+def _wrap_cjk_title(title: str, max_units: float = 17.5, max_lines: int = 3) -> list[str]:
+    """Wrap mixed CJK/ASCII title cleanly by visual character width."""
+    lines: list[str] = []
+    cur = ""
+    units = 0.0
+    for ch in title.strip():
+        w = 1.0 if ord(ch) > 127 else 0.56
+        if units + w > max_units and cur:
+            lines.append(cur.strip())
+            cur = ch
+            units = w
+            if len(lines) >= max_lines - 1:
+                # Let last line collect remainder up to limit
+                pass
+        else:
+            cur += ch
+            units += w
+    if cur.strip():
+        lines.append(cur.strip())
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = lines[-1][:-1] + "…"
+    return lines
+
+
 def build_cover_image(
     source_path: Path | None,
     title: str,
     account_name: str,
     subtitle: str = "",
+    tags: list[str] | None = None,
+    prefer_card: bool = False,
 ) -> tuple[bytes, str]:
     """Create a 900x383 (2.35:1) cover image for WeChat Draft Box."""
     target_w, target_h = 900, 383
 
-    if source_path and source_path.exists():
+    use_source = False
+    img: Image.Image | None = None
+    if source_path and source_path.exists() and not prefer_card:
         raw = source_path.read_bytes()
         if source_path.suffix.lower() == ".svg":
             raw = rasterize_svg_bytes(raw, scale=2.0)
-        img = Image.open(io.BytesIO(raw))
-        img = ImageOps.exif_transpose(img)
-        img = _flatten_to_white(img)
+        cand = Image.open(io.BytesIO(raw))
+        cand = ImageOps.exif_transpose(cand)
+        cand = _flatten_to_white(cand)
+        src_ratio = cand.width / float(cand.height)
+        # Only use article image as cover if it's reasonably landscape (>= 1.25) or explicitly named cover.*
+        if source_path.stem.lower() == "cover" or src_ratio >= 1.25:
+            img = cand
+            use_source = True
 
-        # Fit inside a clean light frame if aspect ratio differs dramatically (typical for paper diagrams)
+    if use_source and img is not None:
         src_ratio = img.width / float(img.height)
-        dst_ratio = target_w / float(target_h)
         if 1.6 <= src_ratio <= 3.0:
             fitted = ImageOps.fit(img, (target_w, target_h), method=Image.Resampling.LANCZOS)
         else:
@@ -233,40 +266,44 @@ def build_cover_image(
             canvas.paste(contained, (x, y))
             fitted = canvas
     else:
-        # Generate a minimalist deep-navy scholarly cover card
-        fitted = Image.new("RGB", (target_w, target_h), (17, 24, 39))
+        # Minimalist deep-slate scholarly cover card (works great in both 2.35:1 and 1:1 crops)
+        fitted = Image.new("RGB", (target_w, target_h), (15, 23, 42))
         draw = ImageDraw.Draw(fitted)
-        # Subtle top/left accent rule
-        draw.rectangle([0, 0, target_w, 8], fill=(30, 64, 115))
-        draw.rectangle([64, 68, 70, 315], fill=(96, 165, 250))
+
+        # Subtle architectural grid lines
+        for gx in range(0, target_w, 45):
+            draw.line([(gx, 0), (gx, target_h)], fill=(23, 35, 60), width=1)
+        for gy in range(0, target_h, 45):
+            draw.line([(0, gy), (target_w, gy)], fill=(23, 35, 60), width=1)
+
+        # Top accent bar & left vertical indicator
+        draw.rectangle([0, 0, target_w, 6], fill=(56, 189, 248))
+        draw.rectangle([62, 62, 68, 320], fill=(56, 189, 248))
 
         brand_font = _load_font(22)
         title_font = _load_font(38)
-        sub_font = _load_font(20)
+        sub_font = _load_font(19)
 
-        draw.text((92, 68), account_name or "技术笔记", fill=(147, 197, 253), font=brand_font)
+        # Brand header
+        draw.text((92, 62), account_name or "Yukki的具身手记", fill=(125, 211, 252), font=brand_font)
 
-        # Wrap title cleanly for CJK + Latin
-        wrapped_lines: list[str] = []
-        line = ""
-        for ch in title.strip():
-            line += ch
-            if len(line) >= 18:
-                wrapped_lines.append(line)
-                line = ""
-        if line:
-            wrapped_lines.append(line)
-        wrapped_lines = wrapped_lines[:3]
-
-        y = 122
+        # Cleanly wrapped title (normalize Unicode subscript digits for Noto Sans CJK SC)
+        safe_title = title.translate(_SUB_DIGITS).translate(_SUP_DIGITS)
+        wrapped_lines = _wrap_cjk_title(safe_title, max_units=17.5, max_lines=3)
+        y = 114
         for wl in wrapped_lines:
             draw.text((92, y), wl, fill=(248, 250, 252), font=title_font)
             y += 54
 
-        if subtitle:
-            short_sub = textwrap.shorten(subtitle.strip(), width=42, placeholder="…")
-            draw.text((92, 294), short_sub, fill=(156, 163, 175), font=sub_font)
+        # Bottom tags or subtitle
+        footer_text = ""
+        if tags:
+            footer_text = "  ·  ".join(t.translate(_SUB_DIGITS) for t in tags[:4])
+        elif subtitle:
+            footer_text = textwrap.shorten(subtitle.translate(_SUB_DIGITS).strip(), width=38, placeholder="…")
+        if footer_text:
+            draw.text((92, 294), footer_text, fill=(148, 163, 184), font=sub_font)
 
     out = io.BytesIO()
-    fitted.save(out, format="JPEG", quality=90, optimize=True)
+    fitted.save(out, format="JPEG", quality=92, optimize=True)
     return out.getvalue(), "cover.jpg"
