@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import io
 import json
+import re
 import textwrap
 import urllib.parse
 from pathlib import Path
@@ -200,20 +202,25 @@ def render_mermaid_to_png(code: str, cache_dir: Path) -> bytes:
     return png_bytes
 
 
-def _wrap_cjk_title(title: str, max_units: float = 17.5, max_lines: int = 3) -> list[str]:
-    """Wrap mixed CJK/ASCII title cleanly by visual character width."""
+def _wrap_cjk_title(title: str, max_units: float = 16.5, max_lines: int = 3) -> list[str]:
+    """Wrap mixed CJK/ASCII title cleanly, preferring breaks at Chinese punctuation."""
+    s = title.strip()
+    # First split on natural major dividers (？ ： ｜) if it gives clean 2-3 lines
+    parts = [p.strip() for p in re.split(r"(?<=[？?：:｜|])", s) if p.strip()]
+    if 1 < len(parts) <= max_lines and all(
+        sum(1.0 if ord(c) > 127 else 0.56 for c in p) <= max_units + 1.5 for p in parts
+    ):
+        return parts
+
     lines: list[str] = []
     cur = ""
     units = 0.0
-    for ch in title.strip():
+    for ch in s:
         w = 1.0 if ord(ch) > 127 else 0.56
         if units + w > max_units and cur:
             lines.append(cur.strip())
             cur = ch
             units = w
-            if len(lines) >= max_lines - 1:
-                # Let last line collect remainder up to limit
-                pass
         else:
             cur += ch
             units += w
@@ -223,6 +230,117 @@ def _wrap_cjk_title(title: str, max_units: float = 17.5, max_lines: int = 3) -> 
         lines = lines[:max_lines]
         lines[-1] = lines[-1][:-1] + "…"
     return lines
+
+
+_EDITORIAL_PALETTES = [
+    # (accent, glow1, glow2, geo_stroke, pill_bg, pill_fg)
+    ("#2B4C7E", "#D6E6F7", "#F2E6D8", "#93B4D4", "#EAE6DE", "#3E4C5E"),  # Mineral Blue & Warm Sand
+    ("#2F5D50", "#D7EBE3", "#F1E8DA", "#8FBBA9", "#E9E7E0", "#395149"),  # Sage & Ivory
+    ("#433878", "#E2DFF5", "#F3E5DA", "#A8A0D4", "#ECE9E2", "#474263"),  # Muted Indigo & Parchment
+    ("#7C4D3B", "#F3E1D4", "#DCE7F0", "#C99F8D", "#EFEAE2", "#5C473E"),  # Terracotta & Mist
+]
+
+
+def _render_editorial_cover_svg(
+    title: str,
+    account_name: str,
+    subtitle: str = "",
+    tags: list[str] | None = None,
+) -> bytes:
+    """Render a minimalist Nature/Notion-style warm-paper editorial cover (900x383) via SVG -> PNG."""
+    idx = int(hashlib.md5(title.encode("utf-8")).hexdigest()[:8], 16) % len(_EDITORIAL_PALETTES)
+    accent, glow1, glow2, geo_stroke, pill_bg, pill_fg = _EDITORIAL_PALETTES[idx]
+
+    safe_title = title.strip()
+    lines = _wrap_cjk_title(safe_title, max_units=16.5, max_lines=3)
+    font_size = 38 if len(lines) <= 2 else 33
+    line_step = 54 if len(lines) <= 2 else 46
+    start_y = 166 if len(lines) <= 2 else 148
+
+    title_svg_parts = []
+    for i, line in enumerate(lines):
+        y = start_y + i * line_step
+        title_svg_parts.append(
+            f'<text x="72" y="{y}" font-family="Noto Sans CJK SC, sans-serif" '
+            f'font-size="{font_size}" font-weight="700" fill="#182230">{html.escape(line)}</text>'
+        )
+    title_svg = "\n  ".join(title_svg_parts)
+
+    # Bottom tags (max 3 clean pills)
+    pills_svg_parts = []
+    clean_tags = [t.translate(_SUB_DIGITS).translate(_SUP_DIGITS).strip() for t in (tags or []) if t.strip()][:3]
+    px = 72
+    py = 318
+    for tg in clean_tags:
+        vis_w = sum(13.5 if ord(c) > 127 else 8.2 for c in tg)
+        pw = int(vis_w + 26)
+        if px + pw > 580:
+            break
+        pills_svg_parts.append(
+            f'<rect x="{px}" y="{py - 21}" width="{pw}" height="30" rx="15" fill="{pill_bg}" />'
+            f'<text x="{px + pw / 2:.1f}" y="{py - 1}" text-anchor="middle" '
+            f'font-family="Noto Sans CJK SC, sans-serif" font-size="14" fill="{pill_fg}">{html.escape(tg)}</text>'
+        )
+        px += pw + 10
+    pills_svg = "\n  ".join(pills_svg_parts)
+
+    brand = html.escape((account_name or "Yukki的具身手记").strip())
+
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="900" height="383" viewBox="0 0 900 383">
+  <defs>
+    <linearGradient id="paperBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCFBF8"/>
+      <stop offset="55%" stop-color="#F7F4EE"/>
+      <stop offset="100%" stop-color="#F2EEE6"/>
+    </linearGradient>
+    <radialGradient id="softGlow1" cx="82%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="{glow1}" stop-opacity="0.92"/>
+      <stop offset="65%" stop-color="{glow1}" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="{glow1}" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="softGlow2" cx="68%" cy="88%" r="42%">
+      <stop offset="0%" stop-color="{glow2}" stop-opacity="0.85"/>
+      <stop offset="70%" stop-color="{glow2}" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="{glow2}" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="{accent}" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="{geo_stroke}" stop-opacity="0.35"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Warm paper base + soft ambient gradients -->
+  <rect width="900" height="383" fill="url(#paperBg)"/>
+  <rect width="900" height="383" fill="url(#softGlow1)"/>
+  <rect width="900" height="383" fill="url(#softGlow2)"/>
+
+  <!-- Subtle minimalist editorial border frame -->
+  <rect x="20" y="20" width="860" height="343" rx="14" fill="none" stroke="#E5E0D5" stroke-width="1"/>
+
+  <!-- Right-side restrained geometric motif (orbits, nodes, architectural lines) -->
+  <g opacity="0.72">
+    <circle cx="765" cy="186" r="142" fill="none" stroke="{geo_stroke}" stroke-width="1.2" opacity="0.55"/>
+    <circle cx="765" cy="186" r="96" fill="none" stroke="{geo_stroke}" stroke-width="1" stroke-dasharray="5 6" opacity="0.7"/>
+    <circle cx="765" cy="186" r="46" fill="{glow1}" opacity="0.55"/>
+    <circle cx="765" cy="186" r="46" fill="none" stroke="{accent}" stroke-width="1.2" opacity="0.4"/>
+    <line x1="600" y1="308" x2="852" y2="74" stroke="{geo_stroke}" stroke-width="1" opacity="0.45"/>
+    <circle cx="765" cy="186" r="5" fill="{accent}" opacity="0.85"/>
+    <circle cx="670" cy="186" r="4" fill="{accent}" opacity="0.55"/>
+    <circle cx="833" cy="118" r="4.5" fill="#FFFFFF" stroke="{accent}" stroke-width="1.6"/>
+    <circle cx="716" cy="270" r="3.5" fill="{accent}" opacity="0.45"/>
+  </g>
+
+  <!-- Top brand eyebrow -->
+  <rect x="72" y="64" width="28" height="3" rx="1.5" fill="url(#accentGrad)"/>
+  <text x="110" y="71" font-family="Noto Sans CJK SC, sans-serif" font-size="16" font-weight="500" fill="{accent}" letter-spacing="1.5">{brand}</text>
+
+  <!-- Main article title -->
+  {title_svg}
+
+  <!-- Subtle bottom tag pills -->
+  {pills_svg}
+</svg>"""
+    return rasterize_svg_bytes(svg.encode("utf-8"), scale=2.0)
 
 
 def build_cover_image(
@@ -246,7 +364,7 @@ def build_cover_image(
         cand = ImageOps.exif_transpose(cand)
         cand = _flatten_to_white(cand)
         src_ratio = cand.width / float(cand.height)
-        # Only use article image as cover if it's reasonably landscape (>= 1.25) or explicitly named cover.*
+        # Only use article image as cover if it's explicitly named cover.* or wide landscape (>= 1.25)
         if source_path.stem.lower() == "cover" or src_ratio >= 1.25:
             img = cand
             use_source = True
@@ -266,44 +384,14 @@ def build_cover_image(
             canvas.paste(contained, (x, y))
             fitted = canvas
     else:
-        # Minimalist deep-slate scholarly cover card (works great in both 2.35:1 and 1:1 crops)
-        fitted = Image.new("RGB", (target_w, target_h), (15, 23, 42))
-        draw = ImageDraw.Draw(fitted)
-
-        # Subtle architectural grid lines
-        for gx in range(0, target_w, 45):
-            draw.line([(gx, 0), (gx, target_h)], fill=(23, 35, 60), width=1)
-        for gy in range(0, target_h, 45):
-            draw.line([(0, gy), (target_w, gy)], fill=(23, 35, 60), width=1)
-
-        # Top accent bar & left vertical indicator
-        draw.rectangle([0, 0, target_w, 6], fill=(56, 189, 248))
-        draw.rectangle([62, 62, 68, 320], fill=(56, 189, 248))
-
-        brand_font = _load_font(22)
-        title_font = _load_font(38)
-        sub_font = _load_font(19)
-
-        # Brand header
-        draw.text((92, 62), account_name or "Yukki的具身手记", fill=(125, 211, 252), font=brand_font)
-
-        # Cleanly wrapped title (normalize Unicode subscript digits for Noto Sans CJK SC)
-        safe_title = title.translate(_SUB_DIGITS).translate(_SUP_DIGITS)
-        wrapped_lines = _wrap_cjk_title(safe_title, max_units=17.5, max_lines=3)
-        y = 114
-        for wl in wrapped_lines:
-            draw.text((92, y), wl, fill=(248, 250, 252), font=title_font)
-            y += 54
-
-        # Bottom tags or subtitle
-        footer_text = ""
-        if tags:
-            footer_text = "  ·  ".join(t.translate(_SUB_DIGITS) for t in tags[:4])
-        elif subtitle:
-            footer_text = textwrap.shorten(subtitle.translate(_SUB_DIGITS).strip(), width=38, placeholder="…")
-        if footer_text:
-            draw.text((92, 294), footer_text, fill=(148, 163, 184), font=sub_font)
+        png_bytes = _render_editorial_cover_svg(
+            title=title,
+            account_name=account_name,
+            subtitle=subtitle,
+            tags=tags,
+        )
+        fitted = Image.open(io.BytesIO(png_bytes)).resize((target_w, target_h), Image.Resampling.LANCZOS)
 
     out = io.BytesIO()
-    fitted.save(out, format="JPEG", quality=92, optimize=True)
+    fitted.save(out, format="JPEG", quality=93, optimize=True)
     return out.getvalue(), "cover.jpg"
