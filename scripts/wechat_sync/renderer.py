@@ -503,7 +503,21 @@ def render_post_to_wechat(
     footnotes: list[tuple[str, str]] = []
     url_to_idx: dict[str, int] = {}
 
+    for st_tag in list(soup.find_all("style")):
+        st_tag.decompose()
+
+    for fig in soup.find_all("figure"):
+        fig["style"] = "margin:18px 0 14px; padding:0; text-align:center;"
+        for fimg in fig.find_all("img"):
+            fimg.attrs.pop("height", None)
+            fimg["style"] = "max-width:100%; height:auto; display:block; margin:0 auto; border-radius:4px;"
+    for fcap in soup.find_all("figcaption"):
+        fcap["style"] = f"margin:8px 0 0; font-size:13px; line-height:1.6; color:{TEXT_MUTED}; text-align:center;"
+
     for a in list(soup.find_all("a")):
+        if a.find("img") is not None:
+            a.unwrap()
+            continue
         href = str(a.get("href") or "").strip()
         label = a.get_text().strip() or href
         if not href.startswith(("http://", "https://")):
