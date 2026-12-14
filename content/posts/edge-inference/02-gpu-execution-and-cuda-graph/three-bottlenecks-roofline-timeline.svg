@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="560" viewBox="0 0 920 560" role="img" aria-labelledby="title desc">
+  <title id="title">端侧大模型推理三大瓶颈对比：算力受限、带宽受限与 CPU 派单受限</title>
+  <desc id="desc">上半部分以 Jetson Thor T4000 FP8 实测拐点（1240 FLOPs/Byte）展示 Roofline 曲线中 Gemma 2B Prefill（976 tokens，算力受限）与 Action Expert 去噪（10 tokens，极端带宽受限）的落点差异；下半部分以 GPU 时间轴直观对比三种瓶颈对应的色块与空白气泡形态。</desc>
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#475569"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 20px; font-weight: 700; }
+      .subtitle { font-size: 13px; fill: #475569; }
+      .sec-t { font-size: 14px; font-weight: 700; }
+      .box-t { font-size: 12.5px; font-weight: 700; text-anchor: middle; }
+      .sub { font-size: 11px; fill: #475569; }
+      .sub-c { font-size: 11px; fill: #475569; text-anchor: middle; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", monospace; font-size: 11px; fill: #1e293b; }
+      .axis { stroke: #334155; stroke-width: 1.8; fill: none; marker-end: url(#arr); }
+    </style>
+  </defs>
+
+  <rect width="920" height="560" fill="#ffffff" rx="16"/>
+  <text x="28" y="36" class="title">推理为什么慢？一眼分清 GPU 的三座大山：算力、带宽与 CPU 派单</text>
+  <text x="28" y="58" class="subtitle">以 Jetson Thor T4000 FP8（稠密 300 TFLOPS / 实测带宽 242 GB/s → 拐点 1,240 FLOPs/Byte）运行 pi05_libero 为例</text>
+
+  <!-- TOP PANEL: ROOFLINE -->
+  <rect x="24" y="76" width="872" height="238" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="42" y="102" class="sec-t">一、Roofline 屋顶线直觉：每搬 1 字节权重算几下？（算术强度 AI ≈ 2 × Token 数）</text>
+
+  <!-- Axes -->
+  <path d="M84 282 L84 126" class="axis"/>
+  <path d="M84 282 L560 282" class="axis"/>
+  <text x="46" y="144" class="sub" font-weight="700">有效算力</text>
+  <text x="46" y="159" class="sub">(TFLOPS)</text>
+  <text x="470" y="302" class="sub" font-weight="700">算术强度 AI (FLOPs / Byte)</text>
+
+  <!-- Bandwidth slope and Compute ceiling -->
+  <!-- Slope from (84, 282) to ridge (335, 148), Ceiling from (335, 148) to (545, 148) -->
+  <path d="M84 282 L335 148 L545 148" fill="none" stroke="#0284c7" stroke-width="3.2"/>
+  <!-- Ridge vertical dashed line -->
+  <line x1="335" y1="148" x2="335" y2="282" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="335" y="298" class="mono" text-anchor="middle" fill="#0369a1" font-weight="700">拐点 ≈ 1,240</text>
+  <text x="195" y="198" class="sub" fill="#d97706" font-weight="700" transform="rotate(-28 195 198)">带宽斜坡 (242 GB/s)</text>
+  <text x="440" y="139" class="sub-c" fill="#0369a1" font-weight="700">FP8 算力屋顶 (300 TFLOPS)</text>
+
+  <!-- Point 1: Action Expert M=10 -->
+  <circle cx="136" cy="254" r="7" fill="#e11d48" stroke="#ffffff" stroke-width="2"/>
+  <rect x="148" y="232" width="184" height="44" rx="7" fill="#fff1f2" stroke="#fda4af" stroke-width="1.2"/>
+  <text x="156" y="249" class="mono" fill="#be123c" font-weight="700">Action Expert (M=10)</text>
+  <text x="156" y="266" class="sub" fill="#9f1239">AI ≈ 20 ≪ 1,240 · 极端卡带宽</text>
+
+  <!-- Point 2: Gemma 2B Prefill M=976 -->
+  <circle cx="458" cy="148" r="7" fill="#16a34a" stroke="#ffffff" stroke-width="2"/>
+  <rect x="368" y="160" width="192" height="44" rx="7" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+  <text x="376" y="177" class="mono" fill="#15803d" font-weight="700">Gemma Prefill (M=976)</text>
+  <text x="376" y="194" class="sub" fill="#166534">AI ≈ 1,952 &gt; 1,240 · 卡算力</text>
+
+  <!-- Right summary card in Top Panel -->
+  <rect x="588" y="114" width="290" height="184" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.4"/>
+  <text x="604" y="138" class="sec-t" fill="#1e293b">为什么 4% 算量吃掉近 50% 时间？</text>
+  <text x="604" y="162" class="sub">• Prefill 一次喂 976 个 Token：搬 1 遍权重</text>
+  <text x="614" y="179" class="sub">可反复乘加 1,952 次 → Tensor Core 满载。</text>
+  <text x="604" y="203" class="sub">• 动作去噪 10 步每步仅 10 个 Token：每步</text>
+  <text x="614" y="220" class="sub">都要重读整块权重，算 20 下就扔，连跑</text>
+  <text x="614" y="237" class="sub">10 遍 → 98% 时间都在等显存搬货！</text>
+  <text x="604" y="263" class="mono" fill="#0369a1">实测占比 (Thor FP8+NVFP4)：</text>
+  <text x="604" y="281" class="mono" fill="#be123c">Action Expert 32.2 ms (49.5% 总耗时)</text>
+
+  <!-- BOTTOM PANEL: 3 TIMELINES -->
+  <rect x="24" y="330" width="872" height="210" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="42" y="356" class="sec-t">二、在 Nsight Systems GPU 时间轴上，三种瓶颈分别长什么样？</text>
+
+  <!-- Row 1: Compute-bound -->
+  <text x="42" y="392" class="mono" font-weight="700" fill="#15803d">1. 算力受限</text>
+  <text x="42" y="408" class="sub">大矩阵 Prefill</text>
+  <rect x="160" y="374" width="520" height="36" rx="6" fill="#f1f5f9"/>
+  <rect x="164" y="379" width="160" height="26" rx="4" fill="#22c55e"/>
+  <rect x="327" y="379" width="175" height="26" rx="4" fill="#16a34a"/>
+  <rect x="505" y="379" width="170" height="26" rx="4" fill="#22c55e"/>
+  <text x="244" y="396" class="box-t" fill="#ffffff">大 GEMM (200 µs)</text>
+  <text x="414" y="396" class="box-t" fill="#ffffff">大 GEMM (220 µs)</text>
+  <text x="590" y="396" class="box-t" fill="#ffffff">大 GEMM (210 µs)</text>
+  <text x="694" y="390" class="sub" fill="#15803d" font-weight="700">无间隙、满载密实</text>
+  <text x="694" y="406" class="sub">解药：FP8/NVFP4 提算力</text>
+
+  <!-- Row 2: Memory-bound -->
+  <text x="42" y="448" class="mono" font-weight="700" fill="#d97706">2. 带宽受限</text>
+  <text x="42" y="464" class="sub">10 步去噪 / 逐元素</text>
+  <rect x="160" y="430" width="520" height="36" rx="6" fill="#f1f5f9"/>
+  <rect x="164" y="435" width="46" height="26" rx="4" fill="#f59e0b"/>
+  <rect x="213" y="435" width="46" height="26" rx="4" fill="#fbbf24"/>
+  <rect x="262" y="435" width="46" height="26" rx="4" fill="#f59e0b"/>
+  <rect x="311" y="435" width="46" height="26" rx="4" fill="#fbbf24"/>
+  <rect x="360" y="435" width="46" height="26" rx="4" fill="#f59e0b"/>
+  <rect x="409" y="435" width="46" height="26" rx="4" fill="#fbbf24"/>
+  <rect x="458" y="435" width="46" height="26" rx="4" fill="#f59e0b"/>
+  <rect x="507" y="435" width="46" height="26" rx="4" fill="#fbbf24"/>
+  <rect x="556" y="435" width="46" height="26" rx="4" fill="#f59e0b"/>
+  <rect x="605" y="435" width="46" height="26" rx="4" fill="#fbbf24"/>
+  <text x="412" y="452" class="box-t" fill="#78350f">等距细条反复读权重（Tensor Core 闲置等搬货）</text>
+  <text x="694" y="446" class="sub" fill="#b45309" font-weight="700">算力吃不满、带宽拉满</text>
+  <text x="694" y="462" class="sub">解药：低比特量化 + 算子融合</text>
+
+  <!-- Row 3: Launch-bound -->
+  <text x="42" y="504" class="mono" font-weight="700" fill="#be123c">3. 派单受限</text>
+  <text x="42" y="520" class="sub">无 CUDA Graph</text>
+  <rect x="160" y="486" width="520" height="36" rx="6" fill="#fff1f2" stroke="#fecdd3" stroke-width="1"/>
+  <rect x="166" y="491" width="18" height="26" rx="3" fill="#e11d48"/>
+  <rect x="218" y="491" width="16" height="26" rx="3" fill="#e11d48"/>
+  <rect x="268" y="491" width="18" height="26" rx="3" fill="#e11d48"/>
+  <rect x="320" y="491" width="15" height="26" rx="3" fill="#e11d48"/>
+  <rect x="370" y="491" width="18" height="26" rx="3" fill="#e11d48"/>
+  <rect x="422" y="491" width="16" height="26" rx="3" fill="#e11d48"/>
+  <rect x="472" y="491" width="18" height="26" rx="3" fill="#e11d48"/>
+  <rect x="524" y="491" width="15" height="26" rx="3" fill="#e11d48"/>
+  <rect x="574" y="491" width="18" height="26" rx="3" fill="#e11d48"/>
+  <rect x="626" y="491" width="16" height="26" rx="3" fill="#e11d48"/>
+  <text x="420" y="534" class="sub-c" fill="#be123c">↑ 粉白空白全是 GPU 空等 CPU 发下一条指令的“派单气泡”（功耗反而下降！）</text>
+  <text x="694" y="502" class="sub" fill="#be123c" font-weight="700">满屏气泡、功耗反跌</text>
+  <text x="694" y="518" class="sub">解药：CUDA Graph 静态回放</text>
+</svg>

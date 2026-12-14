@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="585" viewBox="0 0 920 585" role="img" aria-labelledby="title desc">
+  <title id="title">TensorRT 10.16 Myelin __myl_FcMulDyna 缓存哈希冲突机理与 gateup_proj 绕过结构对比</title>
+  <desc id="desc">上半部分展示原图分别执行 gate_proj 与 up_proj 时，Myelin 将 up_proj、Mul 和 down_proj 的动态量化融合成 __myl_FcMulDyna，17 层 MLP 因缓存哈希漏算尾融合缩放比 alpha_fc/s_dyna 而碰撞到同一二进制内核并共用最后一层尺子；下半部分展示将 gate_proj 与 up_proj 合并为 gateup_proj 后经 Slice 分叉，阻止尾融合、各层使用独立 __myl_Dyna 哈希且保留 CUDA Graph。</desc>
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-red" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#e11d48"/>
+    </marker>
+    <marker id="arr-green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#16a34a"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 20px; font-weight: 700; }
+      .subtitle { font-size: 13px; fill: #475569; }
+      .sec-t { font-size: 14.5px; font-weight: 700; }
+      .box-t { font-size: 12.5px; font-weight: 700; text-anchor: middle; }
+      .sub { font-size: 11px; fill: #475569; text-anchor: middle; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", monospace; font-size: 11.2px; fill: #1e293b; text-anchor: middle; }
+      .mono-l { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", monospace; font-size: 11.2px; fill: #1e293b; }
+      .edge { fill: none; stroke: #475569; stroke-width: 1.7; marker-end: url(#arr); }
+      .edge-red { fill: none; stroke: #e11d48; stroke-width: 1.9; marker-end: url(#arr-red); }
+      .edge-green { fill: none; stroke: #16a34a; stroke-width: 1.9; marker-end: url(#arr-green); }
+    </style>
+  </defs>
+
+  <rect width="920" height="585" fill="#ffffff" rx="16"/>
+  <text x="28" y="36" class="title">为什么 17 层 MLP 会拿错缩放尺子？以及 gateup_proj 为什么能绕开？</text>
+  <text x="28" y="58" class="subtitle">核心区别：Myelin 只在 GEMM 尾融合核 __myl_FcMulDyna 中漏算了常量哈希，独立核 __myl_Dyna 是按层正确哈希的</text>
+
+  <!-- ================= TOP PANEL: BUGGY PATH ================= -->
+  <rect x="24" y="76" width="872" height="248" rx="14" fill="#fff1f2" stroke="#fda4af" stroke-width="1.6"/>
+  <text x="42" y="101" class="sec-t" fill="#be123c">一、原图结构（gate_proj 与 up_proj 分开）→ 触发 Myelin 尾融合哈希冲突</text>
+
+  <!-- Left: 3 example layers -->
+  <rect x="42" y="116" width="388" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3"/>
+  <text x="54" y="137" class="mono-l" font-weight="700">Layer 00 MLP</text>
+  <text x="165" y="137" class="mono-l">up_proj → Mul → FP4DynQ</text>
+  <text x="54" y="157" class="mono-l" fill="#0369a1">s_dyna = 0.1475</text>
+  <text x="195" y="157" class="mono-l" fill="#475569">→ 折叠尾融合常数 alpha_0 / 0.1475</text>
+
+  <rect x="42" y="178" width="388" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3"/>
+  <text x="54" y="199" class="mono-l" font-weight="700">Layer 08 MLP</text>
+  <text x="165" y="199" class="mono-l">up_proj → Mul → FP4DynQ</text>
+  <text x="54" y="219" class="mono-l" fill="#0369a1">s_dyna = 0.0124</text>
+  <text x="195" y="219" class="mono-l" fill="#475569">→ 折叠尾融合常数 alpha_8 / 0.0124</text>
+
+  <rect x="42" y="240" width="388" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3"/>
+  <text x="54" y="261" class="mono-l" font-weight="700">Layer 16 MLP</text>
+  <text x="165" y="261" class="mono-l">up_proj → Mul → FP4DynQ</text>
+  <text x="54" y="281" class="mono-l" fill="#be123c" font-weight="700">s_dyna = 3.2887 (266×跨度)</text>
+  <text x="260" y="281" class="mono-l" fill="#475569">alpha_16 / 3.2887</text>
+
+  <!-- Converging red arrows into single collided kernel -->
+  <path d="M430 142 C465 142, 465 204, 502 204" class="edge-red"/>
+  <path d="M430 204 H502" class="edge-red"/>
+  <path d="M430 266 C465 266, 465 204, 502 204" class="edge-red"/>
+
+  <!-- Collided Kernel Cache Box -->
+  <rect x="506" y="116" width="372" height="190" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="2"/>
+  <rect x="506" y="116" width="372" height="32" rx="10" fill="#ffe4e6"/>
+  <text x="692" y="137" class="box-t" fill="#be123c">Myelin 缓存只命中 1 份内核（17 层全撞哈希）</text>
+
+  <text x="692" y="169" class="mono" font-weight="700" fill="#be123c">__myl_FcMulDyna_0x8560934d...626d</text>
+  <text x="692" y="191" class="sub">张量形状完全相同 [1, 976, 2048] × [2048, 16384]</text>
+  <text x="692" y="210" class="sub" fill="#be123c" font-weight="700">缓存哈希键遗漏了硬编码在核内的 alpha_fc / s_dyna</text>
+
+  <rect x="524" y="224" width="336" height="68" rx="8" fill="#fff1f2" stroke="#fecdd3"/>
+  <text x="692" y="244" class="box-t" fill="#9f1239">后果：17 层强行共用同一把缩放尺子</text>
+  <text x="692" y="264" class="mono">L01 缩水 34% ｜ L15 放大 4.35× ｜ L16 爆 8 个 +inf</text>
+  <text x="692" y="282" class="mono" fill="#be123c">端到端 5 帧余弦跌至 0.6764（合成图 -0.5866）</text>
+
+  <!-- ================= BOTTOM PANEL: FIXED PATH ================= -->
+  <rect x="24" y="344" width="872" height="222" rx="14" fill="#f0fdf4" stroke="#86efac" stroke-width="1.6"/>
+  <text x="42" y="369" class="sec-t" fill="#15803d">二、修复后结构（gate_proj + up_proj 合并为 gateup_proj + Slice）→ 天然阻止尾融合</text>
+
+  <!-- Left: Fused gateup_proj -->
+  <rect x="42" y="396" width="176" height="90" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="130" y="424" class="box-t" fill="#1d4ed8">gateup_proj (NVFP4)</text>
+  <text x="130" y="446" class="mono">[2048 → 32768]</text>
+  <text x="130" y="468" class="sub" fill="#1e40af">1 次大 GEMM 替代 2 次</text>
+
+  <path d="M218 441 H252" class="edge"/>
+
+  <!-- Slice splits into 2 paths -->
+  <rect x="256" y="416" width="84" height="50" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
+  <text x="298" y="438" class="box-t">Slice</text>
+  <text x="298" y="456" class="sub">一拆为二</text>
+
+  <!-- Upper branch: Gelu -->
+  <path d="M340 428 H372 V408 H394" class="edge"/>
+  <rect x="398" y="388" width="106" height="40" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="451" y="413" class="box-t">Gelu (gate)</text>
+
+  <!-- Lower branch: up -->
+  <path d="M340 454 H372 V474 H394" class="edge"/>
+  <rect x="398" y="454" width="106" height="40" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="451" y="479" class="box-t">up 分支</text>
+
+  <!-- Into Mul -->
+  <path d="M504 408 H528 V430 H544" class="edge"/>
+  <path d="M504 474 H528 V452 H544" class="edge"/>
+  <rect x="548" y="421" width="66" height="40" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+  <text x="581" y="446" class="box-t">Mul</text>
+
+  <path d="M614 441 H646" class="edge-green"/>
+
+  <!-- Independent __myl_Dyna Box -->
+  <rect x="650" y="388" width="228" height="106" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="764" y="411" class="box-t" fill="#15803d">独立 __myl_Dyna 核</text>
+  <text x="764" y="433" class="mono" fill="#166534">L00 → hash_A (0xcec9...)</text>
+  <text x="764" y="452" class="mono" fill="#166534">L08 → hash_B (各层独立)</text>
+  <text x="764" y="471" class="mono" fill="#166534">L16 → hash_C (0x8807...)</text>
+
+  <!-- Summary ribbon at bottom -->
+  <rect x="42" y="510" width="836" height="40" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.3"/>
+  <text x="460" y="535" class="mono" fill="#15803d" font-weight="700">结果：FcMulDyna 层数 17 → 0 ｜ 100% 保留 CUDA Graph ｜ 10 帧 LIBERO 余弦 0.99938 ｜ 模型 58.55 ms ｜ 功耗 57.5 W</text>
+</svg>

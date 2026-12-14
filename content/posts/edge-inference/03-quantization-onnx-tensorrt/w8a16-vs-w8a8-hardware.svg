@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="545" viewBox="0 0 900 545" role="img" aria-labelledby="title desc">
+  <title id="title">为什么激活值也要量化：W8A16 与 W8A8 硬件车道对比及 8×8 不溢出电路示意</title>
+  <desc id="desc">上半部分展示 W8A16 只量化权重时，因硬件无法直接计算 16 位激活乘 8 位权重，必须先将权重解压回 FP16 走 1 倍普通车道；下半部分展示 W8A8 在进门前花 0.06% 算力将实时激活值压成 8 位，与离线压好的 8 位权重配对进入 8×8 硬件乘法器，出口物理直出 16 根线送入 32 位宽累加器，既唤醒翻倍算力又绝不溢出。</desc>
+  <defs>
+    <marker id="arr-s" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#0284c7"/>
+    </marker>
+    <marker id="arr-g" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L11 5.5 L0 11 Z" fill="#16a34a"/>
+    </marker>
+    <marker id="arr-r" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#e11d48"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 20.5px; font-weight: 700; }
+      .subtitle { font-size: 13.5px; fill: #475569; }
+      .panel-hdr { font-size: 14.5px; font-weight: 700; }
+      .box-hdr { font-size: 13px; font-weight: 700; text-anchor: middle; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 11.5px; fill: #1e293b; text-anchor: middle; }
+      .mono-l { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace; font-size: 11.5px; fill: #1e293b; }
+      .sub { font-size: 11px; fill: #475569; text-anchor: middle; }
+      .txt { font-size: 11.8px; fill: #334155; }
+      .edge { fill: none; stroke: #475569; stroke-width: 1.8; marker-end: url(#arr-s); }
+      .edge-b { fill: none; stroke: #0284c7; stroke-width: 2; marker-end: url(#arr-b); }
+      .edge-r { fill: none; stroke: #e11d48; stroke-width: 1.8; stroke-dasharray: 5 3; marker-end: url(#arr-r); }
+    </style>
+  </defs>
+
+  <rect width="900" height="545" fill="#ffffff" rx="16"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="title">为什么激活值也要量化？W8A16 vs W8A8 硬件车道与 8×8 不溢出原理</text>
+  <text x="28" y="62" class="subtitle">激活值 = 层间流动的实时特征数据（非训练参数）；硬件高速核要求双入口同位宽才能飙出 2×~4× 算力</text>
+
+  <!-- ================= TOP PANEL: W8A16 ================= -->
+  <rect x="28" y="80" width="844" height="162" rx="14" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="46" y="105" class="panel-hdr" fill="#b45309">① 只量化权重（W8A16 / W4A16）：省了权重搬运，但 FP8/INT8 翻倍算力核全程吃灰</text>
+
+  <!-- Activation x (FP16) -->
+  <rect x="46" y="120" width="144" height="46" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="118" y="140" class="box-hdr" fill="#b45309">激活值 x (FP16)</text>
+  <text x="118" y="157" class="sub">16 位实时输入特征</text>
+
+  <!-- Weight W (INT8) -->
+  <rect x="46" y="176" width="144" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="118" y="197" class="box-hdr" fill="#0369a1">权重 W (8/4 bit)</text>
+  <text x="118" y="214" class="sub">存盘与搬运体积减半</text>
+
+  <!-- Dequant bottleneck box -->
+  <path d="M190 200 H226" class="edge-r"/>
+  <rect x="230" y="174" width="160" height="52" rx="8" fill="#ffe4e6" stroke="#f43f5e" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="310" y="196" class="box-hdr" fill="#be123c">被迫现场解压回 FP16</text>
+  <text x="310" y="215" class="sub" fill="#9f1239">高速核吃不下 16×8 混搭!</text>
+
+  <!-- Arrows into FP16 lane -->
+  <path d="M190 143 H412 V160 H434" class="edge"/>
+  <path d="M390 200 H412 V182 H434" class="edge-r"/>
+
+  <!-- Normal FP16 Core -->
+  <rect x="438" y="132" width="186" height="78" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+  <text x="531" y="157" class="box-hdr" fill="#334155">普通 FP16 计算车道</text>
+  <text x="531" y="178" class="mono" font-weight="700">16 bit × 16 bit</text>
+  <text x="531" y="197" class="sub" fill="#64748b">仅 1× 基础算力（不翻倍）</text>
+
+  <!-- Right takeaway badge -->
+  <rect x="642" y="122" width="214" height="102" rx="10" fill="#ffffff" stroke="#fde68a" stroke-width="1.4"/>
+  <text x="656" y="145" class="txt" font-weight="700" fill="#15803d">✅ 省显存容量 + 省读权重带宽</text>
+  <text x="656" y="167" class="txt" font-weight="700" fill="#be123c">❌ 低精度翻倍算力完全没唤醒</text>
+  <text x="656" y="191" class="txt">• 基础版 0 校准（激活没量化）</text>
+  <text x="656" y="211" class="txt">• 适合极卡带宽的 LLM Decode</text>
+
+  <!-- ================= BOTTOM PANEL: W8A8 + Hardware Wiring ================= -->
+  <rect x="28" y="258" width="844" height="270" rx="14" fill="#f0f9ff" stroke="#38bdf8" stroke-width="1.6"/>
+  <text x="46" y="283" class="panel-hdr" fill="#0369a1">② 权重 + 激活双量化（W8A8 / W4A4）：门当户对进高速核，且出口直连宽累加器绝不溢出</text>
+
+  <!-- Activation x -> Q -> x_int8 -->
+  <rect x="46" y="302" width="124" height="50" rx="8" fill="#fffbeb" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="108" y="324" class="box-hdr" fill="#b45309">激活值 x (FP16)</text>
+  <text x="108" y="342" class="sub">实时输入特征</text>
+
+  <path d="M170 327 H198" class="edge"/>
+  <rect x="202" y="300" width="128" height="54" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="266" y="321" class="mono" font-weight="700" fill="#92400e">÷ act_scale</text>
+  <text x="266" y="340" class="sub" fill="#b45309">浮点零头仅占 0.06%</text>
+
+  <!-- Weight W_int8 (offline) -->
+  <rect x="46" y="380" width="284" height="52" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="188" y="402" class="box-hdr" fill="#0369a1">权重 W_int8 / W_fp8（离线编译已压死存盘）</text>
+  <text x="188" y="421" class="sub" fill="#075985">推理期 0 次缩放，搬运体积砍半（FP4 砍至 1/4）</text>
+
+  <!-- 8-bit wires into multiplier -->
+  <path d="M330 327 H362 V352 H382" class="edge-b"/>
+  <text x="355" y="319" class="sub" font-weight="700" fill="#0369a1">8根线</text>
+  <path d="M330 406 H362 V380 H382" class="edge-b"/>
+  <text x="355" y="422" class="sub" font-weight="700" fill="#0369a1">8根线</text>
+
+  <!-- 8x8 Hardware Multiplier -->
+  <rect x="386" y="324" width="166" height="84" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="469" y="347" class="box-hdr" fill="#1d4ed8">8×8 硬件乘法器</text>
+  <text x="469" y="367" class="mono" font-weight="700" fill="#1e40af">INT8 / FP8 Tensor Core</text>
+  <text x="469" y="385" class="sub" fill="#1e40af">面积缩 4 倍 → 核数翻倍!</text>
+  <text x="469" y="400" class="sub" fill="#1e40af">（绝不把乘积塞回 8 位）</text>
+
+  <!-- Thick 16-bit bus arrow -->
+  <path d="M552 366 H638" stroke="#16a34a" stroke-width="3.2" fill="none" marker-end="url(#arr-g)"/>
+  <rect x="556" y="324" width="76" height="34" rx="5" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="594" y="339" class="sub" font-weight="700" fill="#15803d">直出 16 根线</text>
+  <text x="594" y="352" class="sub" fill="#166534">最大 16,129</text>
+  <text x="594" y="384" class="sub" fill="#15803d" font-weight="700">永不爆!</text>
+
+  <!-- 32-bit Wide Accumulator -->
+  <rect x="642" y="316" width="214" height="100" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="749" y="340" class="box-hdr" fill="#15803d">+ 32 位宽累加器 (INT32)</text>
+  <text x="749" y="361" class="mono" fill="#166534" font-weight="700">上限 21.47 亿（连加不爆）</text>
+  <text x="749" y="382" class="sub" fill="#166534">算完在寄存器顺手 × 缩放常数</text>
+  <text x="749" y="402" class="sub" fill="#166534">注：FP8 / FP4 同理用 FP32 累加</text>
+
+  <!-- Bottom Highlight Banner -->
+  <rect x="46" y="450" width="810" height="62" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.4"/>
+  <text x="64" y="474" class="txt" font-weight="700" fill="#0369a1">🚀 为什么 OpenPi 等 VLA 模型必须走 W8A8 / W4A4？</text>
+  <text x="64" y="497" class="txt">视觉编码 + 主干 Prefill 占 90%+ 算量（极吃硬算力）：双双压成 8/4 位不仅让权重与层间激活搬运全砍半，更真正唤醒 2×~4× 低精度算力核！</text>
+</svg>

@@ -8,14 +8,16 @@ description: "承接前两篇的硬件与量化原理，聚焦端侧 VLA（以�
 ShowToc: true
 TocOpen: false
 math: true
+aliases:
+  - /posts/edge-inference/03-openpi-thor-quantization-practice/
 ---
 
-[第一篇]({{< relref "/posts/edge-inference/01-compute-basics/index.md" >}}) 把芯片规格与带宽瓶颈讲清了，[第二篇]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}}) 把 `Q/DQ` 量化、`FP8/NVFP4`、`ONNX` 与 `TensorRT` 离线编译原理拆透了。但真正拿到一块全新的 Jetson 端侧板子、准备把开源 `OpenPi`（\(\pi_{0.5}\)）量化并编成 `.engine` 跑上真机时，拦路虎往往不在论文公式里，而在一连串非常具体的工程细节里：**宿主机为什么敲不到 `nvcc`？为什么换了个场景校准相似度就崩盘？官方脚本里藏着哪些静默大坑？** 本文按端侧落地的真实顺序，把环境底座、可复现的数值实验与官方部署脚本避坑清单一次性串透。
+[第一篇]({{< relref "/posts/edge-inference/01-compute-basics/index.md" >}}) 和 [第二篇]({{< relref "/posts/edge-inference/02-gpu-execution-and-cuda-graph/index.md" >}}) 把芯片规格、GPU 内部执行与 CUDA Graph 讲清了，[第三篇]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}}) 把 `Q/DQ` 量化、`FP8/NVFP4`、`ONNX` 与 `TensorRT` 离线编译原理拆透了。但真正拿到一块全新的 Jetson 端侧板子、准备把开源 `OpenPi`（\(\pi_{0.5}\)）量化并编成 `.engine` 跑上真机时，拦路虎往往不在论文公式里，而在一连串非常具体的工程细节里：**宿主机为什么敲不到 `nvcc`？为什么换了个场景校准相似度就崩盘？官方脚本里藏着哪些静默大坑？** 本文按端侧落地的真实顺序，把环境底座、可复现的数值实验与官方部署脚本避坑清单一次性串透。
 
 <!--more-->
 
-> **专栏导航｜[端侧算力芯片与推理加速]({{< relref "/posts/edge-inference/_index.md" >}})（第 3 / 3 篇）**
-> 上一篇：[端侧推理加速入门：量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}}) · 专题总览：[查看全专栏目录与阅读路线]({{< relref "/posts/edge-inference/_index.md" >}})
+> **专栏导航｜[端侧算力芯片与推理加速]({{< relref "/posts/edge-inference/_index.md" >}})（第 4 / 5 篇）**
+> 上一篇：[端侧推理加速入门：量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}}) · 下一篇：[Thor 升级 TensorRT 10.16 后 NVFP4 精度暴跌排查]({{< relref "/posts/edge-inference/05-thor-nvfp4-tensorrt-bug-hunt/index.md" >}}) · 专题总览：[查看全专栏目录]({{< relref "/posts/edge-inference/_index.md" >}})
 
 ---
 
@@ -65,7 +67,7 @@ python3 -c "import tensorrt as trt, torch; print(trt.__version__, torch.__versio
 | `sudo tegrastats --interval 1000` | 整机健康总览 | `RAM`（总统一内存占用）、`SWAP`（是否触发交换）、`GR3D_FREQ`（GPU 利用率与频率）、`VDD_IN`（整机功耗）与温度 |
 | `watch -n 1 nvidia-smi` | 进程级显存账本 | 忽略顶部的 `Not Supported`，重点看下半截 `Processes` 列表里每个 Python / `trtexec` 进程占了多少 MiB |
 
-此外，正如 [第二篇第 5.3 节]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}}) 与 [大模型显存优化实战]({{< relref "/posts/model-memory-engineering/01-zero-copy-meta-loading/index.md" >}}) 所拆解的，TensorRT 离线编译期比在线推理期更吃内存。如果板子系统可见内存紧绷且默认 `Swap = 0 B`（或仅有纯内存压缩的 `zram`），在运行大型 VLA 量化编译前，强烈建议在高速 NVMe 固态硬盘上预划 `16–32 GB` 的磁盘 Swap 文件作为安全垫，防止编译器在最后一步图优化时被 Linux OOM Killer 直接强杀。
+此外，正如 [第三篇第 5.3 节]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}}) 与 [大模型显存优化实战]({{< relref "/posts/model-memory-engineering/01-zero-copy-meta-loading/index.md" >}}) 所拆解的，TensorRT 离线编译期比在线推理期更吃内存。如果板子系统可见内存紧绷且默认 `Swap = 0 B`（或仅有纯内存压缩的 `zram`），在运行大型 VLA 量化编译前，强烈建议在高速 NVMe 固态硬盘上预划 `16–32 GB` 的磁盘 Swap 文件作为安全垫，防止编译器在最后一步图优化时被 Linux OOM Killer 直接强杀。
 
 ---
 
@@ -108,9 +110,9 @@ if not os.path.exists(dst):
 
 ## 3. 亲手复现「校准集分布漂移」翻车现场（附零依赖调试脚本）
 
-在 [第二篇]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}}) 中我们提到：**“如果拿仿真环境（如 LIBERO）的画面去校准真机部署模型（如 DROID），输出动作相似度可能断崖式暴跌。”** 这句话听起来像玄学，但只要亲手跑一遍纯数字实验，几秒钟就能看穿它背后的物理真相。
+在 [第三篇]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}}) 中我们提到：**“如果拿仿真环境（如 LIBERO）的画面去校准真机部署模型（如 DROID），输出动作相似度可能断崖式暴跌。”** 这句话听起来像玄学，但只要亲手跑一遍纯数字实验，几秒钟就能看穿它背后的物理真相。
 
-我写了一个**完全不依赖显卡、不需要安装 PyTorch 或 TensorRT** 的迷你单步调试脚本（纯 Python + NumPy，[点击下载 debug_quantization_walkthrough.py](./debug_quantization_walkthrough.py)）。它用 [第二篇第 2.6 节变量全图]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}}) 里一模一样的 **2 层迷你网络**（4 维特征 `x_test` \(\to\) 4 维隐藏层 `h1` \(\to\) 3 维机械臂动作 `[dx, dy, gripper]`），1 比 1 复刻了官方量化、校准、`int32` 硬件矩阵乘以及跨场景翻车的全部 6 个步骤：
+我写了一个**完全不依赖显卡、不需要安装 PyTorch 或 TensorRT** 的迷你单步调试脚本（纯 Python + NumPy，[点击下载 debug_quantization_walkthrough.py](./debug_quantization_walkthrough.py)）。它用 [第三篇第 2.6 节变量全图]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}}) 里一模一样的 **2 层迷你网络**（4 维特征 `x_test` \(\to\) 4 维隐藏层 `h1` \(\to\) 3 维机械臂动作 `[dx, dy, gripper]`），1 比 1 复刻了官方量化、校准、`int32` 硬件矩阵乘以及跨场景翻车的全部 6 个步骤：
 
 ```bash
 # 终端一口气看全流程输出（也支持不加 --no-pause 按回车逐步看，或在 VS Code 里打断点按 F5 单步盯变量）
@@ -210,6 +212,8 @@ python debug_quantization_walkthrough.py --no-pause
 
 - **所属专栏**：[端侧算力芯片与推理加速（专题目录）]({{< relref "/posts/edge-inference/_index.md" >}})
 - **第一篇**：[端侧推理算力前置基础：FLOPs、TOPS、内存带宽与统一内存]({{< relref "/posts/edge-inference/01-compute-basics/index.md" >}})
-- **第二篇**：[端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}})
+- **第二篇**：[GPU 执行机制与 CUDA Graph 前置基础：从显存层级、SM/Tensor Core、算子融合到静态执行图]({{< relref "/posts/edge-inference/02-gpu-execution-and-cuda-graph/index.md" >}})
+- **第三篇**：[端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}})
 - **第三篇（本文）**：VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读
+- **第五篇**：[Jetson Thor 升级 TensorRT 10.16 后 NVFP4 精度暴跌：一次 64GB OOM 与 Myelin 编译器哈希冲突的完整排查]({{< relref "/posts/edge-inference/05-thor-nvfp4-tensorrt-bug-hunt/index.md" >}})
 - **站内强相关**：[大模型显存优化：10 GB 内存零拷贝塞进 7 GB VLA 模型]({{< relref "/posts/model-memory-engineering/01-zero-copy-meta-loading/index.md" >}}) · [π₀ 的 KV cache 到底缓存了什么？]({{< relref "/posts/pi0-kv-cache/index.md" >}})

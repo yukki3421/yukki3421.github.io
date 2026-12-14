@@ -349,6 +349,7 @@ $$
 ## 站内关联阅读
 
 - [端侧算力芯片与推理加速（专题目录）]({{< relref "/posts/edge-inference/_index.md" >}})：从硬件带宽、量化编译原理到 OpenPi 端侧实战的系列笔记
-  - [第二篇｜端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}})
-  - [第三篇｜VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读]({{< relref "/posts/edge-inference/03-openpi-thor-quantization-practice/index.md" >}})
+  - [第二篇｜GPU 执行机制与 CUDA Graph 前置基础：从显存层级、SM/Tensor Core、算子融合到静态执行图]({{< relref "/posts/edge-inference/02-gpu-execution-and-cuda-graph/index.md" >}})
+  - [第三篇｜端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}})
+  - [第四篇｜VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读]({{< relref "/posts/edge-inference/04-openpi-thor-quantization-practice/index.md" >}})
 - [大模型显存优化：在 10 GB 可用内存里塞进 7 GB VLA 模型]({{< relref "/posts/model-memory-engineering/01-zero-copy-meta-loading/index.md" >}})

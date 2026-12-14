@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="530" viewBox="0 0 920 530" role="img" aria-labelledby="title desc">
+  <title id="title">传统逐个 Kernel 派单 vs CUDA Graph 捕获实例化与一键回放对比</title>
+  <desc id="desc">上半部分展示无 CUDA Graph 时 CPU 逐个下发数千个小算子导致 GPU 时间轴布满空白等待气泡；下半部分展示 CUDA Graph 的三阶段生命周期：Capture 录制固定显存槽位、Instantiate 打包硬件命令块、以及推理期只需拷贝输入并执行 1 次 graph.replay()，彻底消灭派单间隙。</desc>
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-red" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#e11d48"/>
+    </marker>
+    <marker id="arr-green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#16a34a"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 20px; font-weight: 700; }
+      .subtitle { font-size: 13px; fill: #475569; }
+      .sec-t { font-size: 14px; font-weight: 700; }
+      .box-t { font-size: 12.5px; font-weight: 700; text-anchor: middle; }
+      .sub { font-size: 11px; fill: #475569; text-anchor: middle; }
+      .sub-l { font-size: 11.2px; fill: #334155; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", monospace; font-size: 11px; fill: #1e293b; text-anchor: middle; }
+      .edge { fill: none; stroke: #475569; stroke-width: 1.7; marker-end: url(#arr); }
+      .edge-red { fill: none; stroke: #e11d48; stroke-width: 1.6; marker-end: url(#arr-red); }
+      .edge-green { fill: none; stroke: #16a34a; stroke-width: 2.0; marker-end: url(#arr-green); }
+    </style>
+  </defs>
+
+  <rect width="920" height="530" fill="#ffffff" rx="16"/>
+  <text x="28" y="36" class="title">CUDA Graph 如何省出 25–30 ms？从“一道道喊炒”到“整桌宴席一键回放”</text>
+  <text x="28" y="58" class="subtitle">在 Thor T4000 上，pi05_libero 关掉 CUDA Graph 后延迟暴涨约 30 ms，且 GPU 功耗从 37.4 W 反跌到 22.7 W（空等派单）</text>
+
+  <!-- TOP PANEL: WITHOUT CUDA GRAPH -->
+  <rect x="24" y="76" width="872" height="176" rx="14" fill="#fff1f2" stroke="#fda4af" stroke-width="1.6"/>
+  <text x="42" y="102" class="sec-t" fill="#be123c">一、传统逐个派单（无 CUDA Graph）：CPU 每发 1 单耗 5–10 µs，GPU 算完 3 µs 就得干等</text>
+
+  <!-- CPU Track -->
+  <text x="46" y="138" class="mono" style="text-anchor:start" font-weight="700">CPU 派单</text>
+  <rect x="130" y="120" width="66" height="26" rx="5" fill="#ffffff" stroke="#fb7185" stroke-width="1.3"/>
+  <text x="163" y="137" class="mono">Launch 1</text>
+  <rect x="210" y="120" width="66" height="26" rx="5" fill="#ffffff" stroke="#fb7185" stroke-width="1.3"/>
+  <text x="243" y="137" class="mono">Launch 2</text>
+  <rect x="290" y="120" width="66" height="26" rx="5" fill="#ffffff" stroke="#fb7185" stroke-width="1.3"/>
+  <text x="323" y="137" class="mono">Launch 3</text>
+  <rect x="370" y="120" width="66" height="26" rx="5" fill="#ffffff" stroke="#fb7185" stroke-width="1.3"/>
+  <text x="403" y="137" class="mono">Launch 4</text>
+  <text x="465" y="137" class="mono">... × 5,000 次 ...</text>
+  <rect x="550" y="120" width="76" height="26" rx="5" fill="#ffffff" stroke="#fb7185" stroke-width="1.3"/>
+  <text x="588" y="137" class="mono">Launch N</text>
+
+  <!-- Arrows down -->
+  <path d="M196 146 L204 176" class="edge-red"/>
+  <path d="M276 146 L284 176" class="edge-red"/>
+  <path d="M356 146 L364 176" class="edge-red"/>
+  <path d="M436 146 L444 176" class="edge-red"/>
+  <path d="M626 146 L634 176" class="edge-red"/>
+
+  <!-- GPU Track -->
+  <text x="46" y="198" class="mono" style="text-anchor:start" font-weight="700">GPU 执行</text>
+  <rect x="130" y="180" width="540" height="28" rx="5" fill="#ffffff" stroke="#fecdd3" stroke-width="1.2"/>
+  <rect x="204" y="183" width="22" height="22" rx="3" fill="#e11d48"/>
+  <text x="215" y="198" class="mono" fill="#ffffff">K1</text>
+  <rect x="284" y="183" width="22" height="22" rx="3" fill="#e11d48"/>
+  <text x="295" y="198" class="mono" fill="#ffffff">K2</text>
+  <rect x="364" y="183" width="22" height="22" rx="3" fill="#e11d48"/>
+  <text x="375" y="198" class="mono" fill="#ffffff">K3</text>
+  <rect x="444" y="183" width="22" height="22" rx="3" fill="#e11d48"/>
+  <text x="455" y="198" class="mono" fill="#ffffff">K4</text>
+  <rect x="634" y="183" width="24" height="22" rx="3" fill="#e11d48"/>
+  <text x="646" y="198" class="mono" fill="#ffffff">KN</text>
+  <text x="255" y="198" class="sub" fill="#be123c">空等</text>
+  <text x="335" y="198" class="sub" fill="#be123c">空等</text>
+  <text x="415" y="198" class="sub" fill="#be123c">空等</text>
+  <text x="550" y="198" class="sub" fill="#be123c">大量微秒级空白气泡累积...</text>
+
+  <!-- Right callout -->
+  <rect x="688" y="118" width="192" height="114" rx="10" fill="#ffffff" stroke="#fda4af" stroke-width="1.3"/>
+  <text x="784" y="142" class="box-t" fill="#be123c">实测代价（Thor）</text>
+  <text x="700" y="166" class="sub-l">• 5,000 核逐个派单</text>
+  <text x="700" y="186" class="sub-l">• 延迟飙升至 90.9 ms</text>
+  <text x="700" y="206" class="sub-l">• GPU 功耗仅 22.7 W</text>
+  <text x="700" y="222" class="sub-l" fill="#be123c">  （一半时间在空转！）</text>
+
+  <!-- BOTTOM PANEL: WITH CUDA GRAPH -->
+  <rect x="24" y="268" width="872" height="244" rx="14" fill="#f0fdf4" stroke="#86efac" stroke-width="1.6"/>
+  <text x="42" y="294" class="sec-t" fill="#15803d">二、开启 CUDA Graph：Warmup 录成静态图，正式推理 CPU 只发 1 条指令</text>
+
+  <!-- 3 Lifecycle Stages -->
+  <rect x="42" y="310" width="234" height="82" rx="10" fill="#ffffff" stroke="#4ade80" stroke-width="1.4"/>
+  <text x="159" y="332" class="box-t" fill="#15803d">① 捕获 Capture（仅 1 次）</text>
+  <text x="159" y="352" class="mono">with torch.cuda.graph(g):</text>
+  <text x="159" y="370" class="sub">只录像不真算，锁死各算子</text>
+  <text x="159" y="384" class="sub">顺序与固定显存槽位地址</text>
+
+  <path d="M276 351 L312 351" class="edge-green"/>
+
+  <rect x="316" y="310" width="236" height="82" rx="10" fill="#ffffff" stroke="#4ade80" stroke-width="1.4"/>
+  <text x="434" y="332" class="box-t" fill="#15803d">② 实例化 Instantiate（仅 1 次）</text>
+  <text x="434" y="352" class="mono">cudaGraphExec_t</text>
+  <text x="434" y="370" class="sub">提前做好驱动校验与绑定，</text>
+  <text x="434" y="384" class="sub">打包为整块连续硬件命令包</text>
+
+  <path d="M552 351 L588 351" class="edge-green"/>
+
+  <rect x="592" y="310" width="286" height="82" rx="10" fill="#dcfce7" stroke="#22c55e" stroke-width="1.7"/>
+  <text x="735" y="332" class="box-t" fill="#166534">③ 回放 Replay（每次正式推理）</text>
+  <text x="735" y="352" class="mono" fill="#166534">in_buf.copy_(x) → g.replay()</text>
+  <text x="735" y="370" class="sub" fill="#166534">CPU 只需 1 次发射！GPU 硬件</text>
+  <text x="735" y="384" class="sub" fill="#166534">自主按图连续轰完几千个核</text>
+
+  <!-- Compact GPU Replay Timeline -->
+  <text x="46" y="432" class="mono" style="text-anchor:start" font-weight="700" fill="#15803d">CPU 回放</text>
+  <rect x="130" y="414" width="140" height="26" rx="5" fill="#ffffff" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="200" y="431" class="mono" fill="#15803d" font-weight="700">1 次 graph.replay()</text>
+  <path d="M270 427 L296 462" class="edge-green"/>
+
+  <text x="46" y="482" class="mono" style="text-anchor:start" font-weight="700" fill="#15803d">GPU 执行</text>
+  <rect x="130" y="464" width="540" height="28" rx="5" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
+  <rect x="296" y="467" width="24" height="22" rx="2" fill="#16a34a"/>
+  <rect x="322" y="467" width="24" height="22" rx="2" fill="#22c55e"/>
+  <rect x="348" y="467" width="24" height="22" rx="2" fill="#16a34a"/>
+  <rect x="374" y="467" width="24" height="22" rx="2" fill="#22c55e"/>
+  <rect x="400" y="467" width="24" height="22" rx="2" fill="#16a34a"/>
+  <rect x="426" y="467" width="24" height="22" rx="2" fill="#22c55e"/>
+  <rect x="452" y="467" width="24" height="22" rx="2" fill="#16a34a"/>
+  <rect x="478" y="467" width="24" height="22" rx="2" fill="#22c55e"/>
+  <text x="400" y="482" class="mono" fill="#ffffff" font-weight="700">K1 K2 K3 K4 ... KN 无缝连跑！</text>
+
+  <text x="692" y="462" class="sub-l" fill="#15803d" font-weight="700">✓ 派单气泡彻底清零</text>
+  <text x="692" y="481" class="sub-l">Thor 实测省回 25–30 ms</text>
+  <text x="692" y="499" class="sub-l">端到端延迟稳在 57–63 ms</text>
+</svg>

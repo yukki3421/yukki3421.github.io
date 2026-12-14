@@ -14,8 +14,8 @@ math: true
 
 <!--more-->
 
-> **专栏导航｜[端侧算力芯片与推理加速]({{< relref "/posts/edge-inference/_index.md" >}})（第 1 / 3 篇）**
-> 下一篇：[端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}}) · 实战篇：[VLA 端侧量化实战与 OpenPi 编译踩坑]({{< relref "/posts/edge-inference/03-openpi-thor-quantization-practice/index.md" >}})
+> **专栏导航｜[端侧算力芯片与推理加速]({{< relref "/posts/edge-inference/_index.md" >}})（第 1 / 5 篇）**
+> 下一篇：[GPU 执行机制与 CUDA Graph 前置基础]({{< relref "/posts/edge-inference/02-gpu-execution-and-cuda-graph/index.md" >}}) · 量化篇：[量化、ONNX 与 TensorRT 入门]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}})
 
 ## 1. 把 AI 大模型装进机器人，端侧芯片要解决什么问题？
 
@@ -215,6 +215,8 @@ $$
 
 - **所属专栏**：[端侧算力芯片与推理加速（专题目录）]({{< relref "/posts/edge-inference/_index.md" >}})
 - **第一篇（本文）**：端侧推理算力前置基础：FLOPs、TOPS、内存带宽与统一内存
-- **下一篇**：[第二篇｜端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/02-quantization-onnx-tensorrt/index.md" >}})
-- **第三篇**：[第三篇｜VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读]({{< relref "/posts/edge-inference/03-openpi-thor-quantization-practice/index.md" >}})
+- **下一篇**：[第二篇｜GPU 执行机制与 CUDA Graph 前置基础：从显存层级、SM/Tensor Core、算子融合到静态执行图]({{< relref "/posts/edge-inference/02-gpu-execution-and-cuda-graph/index.md" >}})
+- **第三篇**：[第三篇｜端侧推理加速入门：从 PyTorch BF16 到量化、ONNX 与 TensorRT]({{< relref "/posts/edge-inference/03-quantization-onnx-tensorrt/index.md" >}})
+- **第四篇**：[第四篇｜VLA 端侧量化实战与 OpenPi 编译踩坑：从 Jetson 环境、校准漂移到脚本精读]({{< relref "/posts/edge-inference/04-openpi-thor-quantization-practice/index.md" >}})
+- **第五篇**：[第五篇｜Jetson Thor 升级 TensorRT 10.16 后 NVFP4 精度暴跌：一次 64GB OOM 与 Myelin 编译器哈希冲突的完整排查]({{< relref "/posts/edge-inference/05-thor-nvfp4-tensorrt-bug-hunt/index.md" >}})
 - **站内强相关**：[大模型显存优化：10 GB 内存零拷贝塞进 7 GB VLA 模型]({{< relref "/posts/model-memory-engineering/01-zero-copy-meta-loading/index.md" >}}) · [π₀ 的 KV cache 到底缓存了什么？]({{< relref "/posts/pi0-kv-cache/index.md" >}})

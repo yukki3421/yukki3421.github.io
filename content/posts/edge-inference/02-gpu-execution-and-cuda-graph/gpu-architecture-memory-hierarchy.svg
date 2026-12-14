@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="585" viewBox="0 0 960 585" role="img" aria-labelledby="title desc">
+  <title id="title">GPU 内部存储层级与 SM 车间计算架构图</title>
+  <desc id="desc">自顶向下展示 CPU 调度发单、GPU 全局显存（LPDDR5X / HBM）、全芯片共享的 L2 Cache 中转仓、GigaThread 硬件调度器，以及多个同构 SM 独立车间内部的 L1/Shared Memory SRAM、寄存器、CUDA Core 与 Tensor Core 协作关系。</desc>
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#0284c7"/>
+    </marker>
+    <marker id="arr-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#d97706"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 20px; font-weight: 700; }
+      .subtitle { font-size: 13px; fill: #475569; }
+      .sec-t { font-size: 13.5px; font-weight: 700; }
+      .box-t { font-size: 12.5px; font-weight: 700; text-anchor: middle; }
+      .sub { font-size: 11px; fill: #475569; text-anchor: middle; }
+      .sub-l { font-size: 11.2px; fill: #334155; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", monospace; font-size: 10.8px; fill: #1e293b; text-anchor: middle; }
+      .mono-l { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", monospace; font-size: 11px; fill: #1e293b; }
+      .badge { font-size: 10.8px; font-weight: 700; text-anchor: middle; }
+      .edge { fill: none; stroke: #475569; stroke-width: 1.7; marker-end: url(#arr); }
+      .edge-blue { fill: none; stroke: #0284c7; stroke-width: 1.9; marker-end: url(#arr-blue); }
+      .edge-amber { fill: none; stroke: #d97706; stroke-width: 1.8; marker-end: url(#arr-amber); }
+    </style>
+  </defs>
+
+  <rect width="960" height="585" fill="#ffffff" rx="16"/>
+  <text x="28" y="36" class="title">GPU 内部“超级工厂”地图：仓库越近越快，SM 车间并行开工</text>
+  <text x="28" y="58" class="subtitle">理解带宽瓶颈、算子融合与 CUDA Graph 的物理底座：片外主存最慢，L2 共享缓存居中，SM 片上 SRAM 最快</text>
+
+  <!-- Left: CPU Host Dispatch -->
+  <rect x="24" y="80" width="222" height="482" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.6"/>
+  <text x="135" y="106" class="sec-t" text-anchor="middle" fill="#1e293b">CPU（Host 总调度室）</text>
+  <text x="135" y="126" class="sub">核少、逻辑强，掌控主程序流</text>
+
+  <rect x="40" y="144" width="190" height="74" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+  <text x="135" y="167" class="box-t">PyTorch / TensorRT</text>
+  <text x="135" y="186" class="sub">把大矩阵切分为 Grid / Block</text>
+  <text x="135" y="205" class="mono">for layer in layers:</text>
+
+  <path d="M135 218 L135 246" class="edge"/>
+
+  <rect x="40" y="250" width="190" height="96" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.4"/>
+  <text x="135" y="273" class="box-t" fill="#0369a1">CUDA Stream 命令队列</text>
+  <text x="135" y="293" class="sub">异步写入“派工单”</text>
+  <text x="135" y="312" class="mono">Kernel + Grid + 显存指针</text>
+  <text x="135" y="332" class="sub" fill="#0369a1">每次派单开销约 5–10 µs</text>
+
+  <rect x="40" y="370" width="190" height="174" rx="10" fill="#fefce8" stroke="#facc15" stroke-width="1.4"/>
+  <text x="135" y="394" class="box-t" fill="#a16207">先记住 2 条直觉</text>
+  <text x="52" y="418" class="sub-l">1. GPU 不跑操作系统，必须</text>
+  <text x="52" y="436" class="sub-l">   等 CPU 往队列塞派工单</text>
+  <text x="52" y="454" class="sub-l">   才会去显存拿数据开算。</text>
+  <text x="52" y="480" class="sub-l">2. 小算子算 2–4 µs，CPU</text>
+  <text x="52" y="498" class="sub-l">   派单要 5–10 µs → 队列</text>
+  <text x="52" y="516" class="sub-l">   被吃空，GPU 空等起气泡</text>
+  <text x="52" y="534" class="sub-l" fill="#a16207">   （CUDA Graph 专治此病）</text>
+
+  <!-- Right: GPU Device -->
+  <rect x="288" y="80" width="648" height="482" rx="14" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.6"/>
+  <text x="308" y="106" class="sec-t" fill="#0369a1">GPU（Device 超级流水线工厂：由多个同构 SM 车间并联组成）</text>
+
+  <!-- Tier 1: Global Memory -->
+  <rect x="308" y="122" width="608" height="80" rx="11" fill="#fff1f2" stroke="#fda4af" stroke-width="1.6"/>
+  <text x="326" y="146" class="sec-t" fill="#be123c">① 全局显存 Global Memory（片外大仓库：LPDDR5X / GDDR / HBM）</text>
+  <text x="326" y="167" class="sub-l">容量最大（16–128 GB），存整份权重与层间张量；离计算核最远、搬运最慢（瓶颈 = 显存带宽）</text>
+  <text x="326" y="188" class="mono-l" fill="#be123c">实测有效带宽：Orin NX 74.9 GB/s  |  Thor T4000 242.0 GB/s  |  RTX 3090 784.9 GB/s</text>
+
+  <!-- Bidirectional arrows Global <-> L2 -->
+  <path d="M510 202 L510 230" class="edge-amber"/>
+  <path d="M740 230 L740 202" class="edge-amber"/>
+  <text x="625" y="220" class="badge" fill="#b45309">慢速主存往返（算子融合重点消灭这里！）</text>
+
+  <!-- Tier 2: GigaThread Scheduler (left, closer to CPU arrow!) + L2 Cache (right) -->
+  <rect x="308" y="234" width="214" height="62" rx="10" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="415" y="257" class="box-t" fill="#0369a1">硬件调度器 GigaThread</text>
+  <text x="415" y="275" class="sub">接过 CPU 派工单，把小块</text>
+  <text x="415" y="289" class="sub">（Thread Block）派给各 SM</text>
+
+  <rect x="536" y="234" width="380" height="62" rx="10" fill="#fef3c7" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="726" y="257" class="box-t" fill="#92400e">② L2 Cache（片上共享二级中转仓：数十 MB）</text>
+  <text x="726" y="275" class="sub">所有 SM 共用、硬件全自动缓存热点权重/KV Cache</text>
+  <text x="726" y="289" class="sub">命中后无需再挤片外大仓库，比主存快数倍</text>
+
+  <!-- Clean Arrow from CPU CUDA Stream directly to GigaThread Scheduler -->
+  <path d="M230 282 L304 268" class="edge-blue"/>
+  <text x="267" y="264" class="badge" fill="#0284c7">Doorbell</text>
+
+  <!-- Arrows from GigaThread & L2 down to SM bar -->
+  <path d="M415 296 L415 322" class="edge-blue"/>
+  <path d="M635 296 L635 322" class="edge"/>
+  <path d="M845 296 L845 322" class="edge"/>
+
+  <!-- Tier 3: Multiple SMs -->
+  <rect x="308" y="326" width="466" height="220" rx="12" fill="#ffffff" stroke="#38bdf8" stroke-width="1.8"/>
+  <text x="326" y="350" class="sec-t" fill="#0369a1">③ 独立计算车间：SM #0（流多处理器，1 间标准车间）</text>
+  <text x="326" y="368" class="sub-l" fill="#475569">按芯片档次“切蛋糕”复制：Orin NX 8 个 ｜ Thor T4000 12 个 ｜ T5000 20 个</text>
+
+  <!-- SRAM / Registers inside SM -->
+  <rect x="326" y="380" width="430" height="58" rx="9" fill="#f0fdf4" stroke="#4ade80" stroke-width="1.5"/>
+  <text x="541" y="402" class="box-t" fill="#15803d">工位旁小料筐：L1 / Shared Memory（SRAM）+ 寄存器</text>
+  <text x="541" y="422" class="sub" fill="#166534">每 SM 私有（几十~百余 KB），片上速度 TB/s 级，快于主存几十倍</text>
+
+  <!-- Arrows SRAM <-> Cores -->
+  <path d="M430 438 L430 458" class="edge"/>
+  <path d="M652 438 L652 458" class="edge"/>
+
+  <!-- Two worker types inside SM -->
+  <rect x="326" y="462" width="208" height="72" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="430" y="483" class="box-t">CUDA Core（普通计算器）</text>
+  <text x="430" y="502" class="sub">32 线程 Warp 齐步算标量</text>
+  <text x="430" y="521" class="mono">Add / Gelu / RMSNorm</text>
+
+  <rect x="546" y="462" width="210" height="72" rx="9" fill="#eef2ff" stroke="#818cf8" stroke-width="1.6"/>
+  <text x="651" y="483" class="box-t" fill="#4338ca">Tensor Core（矩阵冲压机）</text>
+  <text x="651" y="502" class="sub">1 周期吞吐整块矩阵乘加</text>
+  <text x="651" y="521" class="mono" fill="#4338ca">BF16 / FP8(2×) / FP4(4×)</text>
+
+  <!-- Sibling SMs stack on right -->
+  <rect x="788" y="326" width="128" height="66" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.4"/>
+  <text x="852" y="354" class="box-t" fill="#0369a1">SM #1</text>
+  <text x="852" y="374" class="sub">领其他矩阵块并行算</text>
+
+  <rect x="788" y="403" width="128" height="66" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.4"/>
+  <text x="852" y="431" class="box-t" fill="#0369a1">SM #2 ...</text>
+  <text x="852" y="451" class="sub">完全同构的并行车间</text>
+
+  <rect x="788" y="480" width="128" height="66" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.4"/>
+  <text x="852" y="508" class="box-t" fill="#0369a1">SM #N-1</text>
+  <text x="852" y="528" class="sub">所有 SM 齐头并进</text>
+</svg>

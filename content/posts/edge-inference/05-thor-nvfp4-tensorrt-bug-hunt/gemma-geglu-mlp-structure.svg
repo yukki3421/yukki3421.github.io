@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 560" width="920" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">Gemma 2B GeGLU 门控 MLP 结构与 NVFP4 尾融合位置示意图</title>
+  <desc id="desc">展示 Gemma 2B 每层 GeGLU MLP 的完整数据流：输入 x [1,976,2048] 分成 gate_proj+GELU 门控支路与 up_proj 特征支路，逐元素相乘得到 32MB 中间张量 [1,976,16384]，经 TRT_FP4DynamicQuantize 动态量化后送入 down_proj 还原回 [1,976,2048]，并标出 Myelin __myl_FcMulDyna 融合区域与为何 gate_proj/up_proj 可合并。</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#475569" />
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e11d48" />
+    </marker>
+    <style>
+      .bg { fill: #f8fafc; }
+      .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.2px; }
+      .title { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 19px; font-weight: 700; fill: #0f172a; }
+      .sub { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 12.5px; fill: #475569; }
+      .sec { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 13px; font-weight: 700; fill: #1e293b; }
+      .box-t { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 13px; font-weight: 700; fill: #0f172a; }
+      .txt { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 11.8px; fill: #334155; }
+      .txt-sm { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 11px; fill: #475569; }
+      .mono { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 11.5px; fill: #1e293b; }
+      .mono-b { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12px; font-weight: 700; fill: #0f172a; }
+      .badge { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 10.8px; font-weight: 700; }
+    </style>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="0" y="0" width="920" height="560" rx="14" class="bg" />
+
+  <!-- Header -->
+  <text x="28" y="34" class="title">Gemma 2B 每层 GeGLU 门控 MLP 结构（含维度、NVFP4 量化点与 Bug 落点）</text>
+  <text x="28" y="56" class="sub">相比传统 2 矩阵 MLP，GeGLU 多了一条 gate_proj 门控支路（共 3 个大矩阵）；左右两路共用同一输入 x，相乘产生 32 MB 中间张量</text>
+
+  <!-- Main diagram white canvas -->
+  <rect x="24" y="72" width="626" height="466" rx="10" class="panel" />
+
+  <!-- ========== TOP: Input x ========== -->
+  <rect x="147" y="88" width="380" height="48" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4" />
+  <text x="337" y="109" text-anchor="middle" class="box-t">输入特征 x（经 RMSNorm 归一化）</text>
+  <text x="337" y="127" text-anchor="middle" class="mono">shape: [1, 976, 2048] · FP16 → 入口动态量化 NVFP4</text>
+
+  <!-- Split arrows from Input x to Left (gate_proj) and Right (up_proj) -->
+  <path d="M 337 136 L 337 152 L 166 152 L 166 172" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#arr)" />
+  <path d="M 337 152 L 494 152 L 494 172" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#arr)" />
+
+  <!-- Shared input pill -->
+  <rect x="256" y="142" width="162" height="20" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1" />
+  <text x="337" y="156" text-anchor="middle" class="badge" fill="#0369a1">两路共用同一个输入 x</text>
+
+  <!-- ========== RED DASHED FUSION ZONE: Myelin __myl_FcMulDyna ========== -->
+  <!-- Wraps up_proj (right), Mul (center), TRT_FP4DynamicQuantize (center-lower) -->
+  <path d="M 366 168 L 632 168 L 632 426 L 194 426 L 194 292 L 366 292 Z"
+        fill="#fff1f2" fill-opacity="0.72" stroke="#e11d48" stroke-width="1.8" stroke-dasharray="6 4" />
+  <rect x="442" y="346" width="180" height="70" rx="7" fill="#ffe4e6" stroke="#fda4af" stroke-width="1.1" />
+  <text x="532" y="365" text-anchor="middle" class="badge" fill="#be123c">Myelin 尾融合区</text>
+  <text x="532" y="382" text-anchor="middle" class="mono-b" fill="#9f1239">__myl_FcMulDyna</text>
+  <text x="532" y="398" text-anchor="middle" class="txt-sm" fill="#9f1239">省掉 32 MB 显存落地</text>
+  <text x="532" y="411" text-anchor="middle" class="txt-sm" fill="#be123c">但哈希漏算 α_fc / s_dyna</text>
+
+  <!-- ========== LEFT BRANCH: gate_proj -> GELU ========== -->
+  <rect x="52" y="176" width="228" height="58" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+  <text x="166" y="196" text-anchor="middle" class="box-t" fill="#1d4ed8">gate_proj（门控支路）</text>
+  <text x="166" y="213" text-anchor="middle" class="mono">NVFP4 MatMul: 2048 → 16384</text>
+  <text x="166" y="227" text-anchor="middle" class="txt-sm" fill="#1e40af">决定 16384 路通道“开多大”</text>
+
+  <line x1="166" y1="234" x2="166" y2="250" stroke="#475569" stroke-width="1.6" marker-end="url(#arr)" />
+
+  <rect x="74" y="253" width="184" height="36" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.3" />
+  <text x="166" y="275" text-anchor="middle" class="box-t" fill="#1e40af">GELU 激活（门控阀门）</text>
+
+  <!-- Arrow from GELU to Mul -->
+  <path d="M 166 289 L 166 322 L 244 322" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#arr)" />
+
+  <!-- ========== RIGHT BRANCH: up_proj ========== -->
+  <rect x="380" y="176" width="236" height="68" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.6" />
+  <text x="498" y="196" text-anchor="middle" class="box-t" fill="#92400e">up_proj（特征升维支路）</text>
+  <text x="498" y="213" text-anchor="middle" class="mono">NVFP4 MatMul: 2048 → 16384</text>
+  <text x="498" y="231" text-anchor="middle" class="mono-b" fill="#b45309">输出缩放 α_fc = s_x_up · s_w_up</text>
+
+  <!-- Arrow from up_proj to Mul -->
+  <path d="M 498 244 L 498 322 L 426 322" fill="none" stroke="#e11d48" stroke-width="1.8" marker-end="url(#arr-red)" />
+
+  <!-- ========== CENTER: Element-wise Mul (Gate × Up) ========== -->
+  <rect x="248" y="300" width="174" height="44" rx="22" fill="#ffffff" stroke="#e11d48" stroke-width="1.8" />
+  <text x="335" y="319" text-anchor="middle" class="box-t" fill="#be123c">逐元素相乘 Mul (⊙)</text>
+  <text x="335" y="336" text-anchor="middle" class="mono">[1, 976, 16384] ≈ 32 MB</text>
+
+  <!-- Arrow Mul -> DynQ -->
+  <line x1="335" y1="344" x2="335" y2="365" stroke="#e11d48" stroke-width="1.8" marker-end="url(#arr-red)" />
+
+  <!-- ========== CENTER-LOWER: TRT_FP4DynamicQuantize ========== -->
+  <rect x="210" y="368" width="218" height="48" rx="8" fill="#fffbeb" stroke="#e11d48" stroke-width="1.6" />
+  <text x="319" y="388" text-anchor="middle" class="mono-b" fill="#9f1239">TRT_FP4DynamicQuantize</text>
+  <text x="319" y="405" text-anchor="middle" class="txt-sm" fill="#92400e">按本层全局尺子 s_dyna 压成 NVFP4</text>
+
+  <!-- Arrow DynQ -> down_proj -->
+  <line x1="319" y1="416" x2="319" y2="442" stroke="#475569" stroke-width="1.7" marker-end="url(#arr)" />
+
+  <!-- ========== BOTTOM: down_proj ========== -->
+  <rect x="172" y="446" width="294" height="52" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
+  <text x="319" y="467" text-anchor="middle" class="box-t" fill="#047857">down_proj（降维输出）</text>
+  <text x="319" y="485" text-anchor="middle" class="mono">NVFP4 MatMul: 16384 → 2048</text>
+
+  <!-- Output label -->
+  <line x1="319" y1="498" x2="319" y2="512" stroke="#475569" stroke-width="1.6" marker-end="url(#arr)" />
+  <text x="319" y="528" text-anchor="middle" class="mono-b" fill="#0f172a">输出 y: [1, 976, 2048]（随后接残差相加 + x）</text>
+
+  <!-- ==================== RIGHT EXPLANATORY SIDEBAR ==================== -->
+  <!-- Card 1: Why Gated MLP (GeGLU)? -->
+  <rect x="666" y="72" width="230" height="142" rx="10" class="panel" />
+  <rect x="666" y="72" width="230" height="30" rx="10" fill="#eff6ff" />
+  <text x="680" y="92" class="sec" fill="#1d4ed8">① 为什么要加 gate 支路？</text>
+  <text x="680" y="117" class="txt">传统 MLP 只有 2 个矩阵：</text>
+  <text x="680" y="134" class="mono">Linear → GELU → Linear</text>
+  <text x="680" y="154" class="txt">Gemma 2B 换成 GeGLU 后：</text>
+  <text x="680" y="171" class="txt">• 左路 gate+GELU 像“阀门”</text>
+  <text x="680" y="187" class="txt">• 右路 up_proj 输出特征</text>
+  <text x="680" y="203" class="txt-sm">两者相乘动态筛特征，表达更强。</text>
+
+  <!-- Card 2: Why 17 layers collide here? -->
+  <rect x="666" y="228" width="230" height="148" rx="10" class="panel" />
+  <rect x="666" y="228" width="230" height="30" rx="10" fill="#fff1f2" />
+  <text x="680" y="248" class="sec" fill="#be123c">② 为什么 Bug 偏偏出在这？</text>
+  <text x="680" y="274" class="txt">Mul 输出宽达 16384（32 MB），</text>
+  <text x="680" y="291" class="txt">Myelin 为省显存搬运，强行把</text>
+  <text x="680" y="308" class="mono-b" fill="#be123c">up_proj + Mul + DynQ</text>
+  <text x="680" y="326" class="txt">焊进同一核，把 α_fc / s_dyna</text>
+  <text x="680" y="343" class="txt">写死进代码却忘算进哈希，</text>
+  <text x="680" y="360" class="txt">导致 17 层全部共用同一倍率。</text>
+
+  <!-- Card 3: Why gateup_proj fixes it -->
+  <rect x="666" y="390" width="230" height="148" rx="10" class="panel" />
+  <rect x="666" y="390" width="230" height="30" rx="10" fill="#ecfdf5" />
+  <text x="680" y="410" class="sec" fill="#047857">③ 为何能合并 gateup_proj？</text>
+  <text x="680" y="436" class="txt">因为 gate_proj 与 up_proj</text>
+  <text x="680" y="453" class="txt">吃的是<tspan font-weight="700" fill="#047857">同一个输入 x</tspan>！数学上</text>
+  <text x="680" y="470" class="txt">可直接拼成一个 [2048→32768]</text>
+  <text x="680" y="487" class="txt">大矩阵再 Slice 拆成两半——</text>
+  <text x="680" y="504" class="txt">结果等价，且 Slice 自然打断了</text>
+  <text x="680" y="521" class="txt">__myl_FcMulDyna 融合。</text>
+</svg>

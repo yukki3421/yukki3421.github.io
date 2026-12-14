@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 566" width="920" height="566" role="img" aria-labelledby="title desc">
+  <title id="title">FP4 (E2M1) 位结构、16 种编码推导与非均匀数轴刻度图</title>
+  <desc id="desc">展示 FP4 E2M1 的 1 位符号、2 位指数（Bias=1）和 1 位尾数结构，列出正半轴 8 种编码如何算得 0、0.5、1、1.5、2、3、4、6，并在 [-6, +6] 数轴上标出非均匀步长分布。</desc>
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.2px; }
+      .title { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 19px; font-weight: 700; fill: #0f172a; }
+      .sub { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 12.5px; fill: #475569; }
+      .sec { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 13.5px; font-weight: 700; fill: #1e293b; }
+      .txt { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 12px; fill: #334155; }
+      .txt-sm { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 11px; fill: #475569; }
+      .bit-lbl { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 17px; font-weight: 700; }
+      .mono { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12px; fill: #1e293b; }
+      .mono-b { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12.5px; font-weight: 700; fill: #0f172a; }
+      .mono-sm { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 11px; fill: #334155; }
+      .badge { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 10.5px; font-weight: 700; }
+    </style>
+  </defs>
+
+  <!-- Outer background -->
+  <rect x="0" y="0" width="920" height="566" rx="14" class="bg" />
+
+  <!-- Header -->
+  <text x="28" y="34" class="title">FP4（E2M1）为什么只有这 16 个编码？最大值 6 与最小刻度 0.5 的由来</text>
+  <text x="28" y="56" class="sub">4 bit = 1 位符号 (S) + 2 位指数 (E, Bias = 1) + 1 位尾数 (M) ｜ 为省比特不设 Inf / NaN，16 种编码对应 15 个实数刻度（含 +0 与 -0）</text>
+
+  <!-- ==================== PANEL 1: 4-bit Layout & Formula ==================== -->
+  <rect x="24" y="72" width="872" height="114" rx="10" class="panel" />
+  <text x="40" y="96" class="sec">① 4-bit 位布局与解码公式</text>
+
+  <!-- Bit boxes: S | E1 E0 | M -->
+  <!-- S bit -->
+  <rect x="44" y="108" width="66" height="44" rx="7" fill="#ffe4e6" stroke="#e11d48" stroke-width="1.5" />
+  <text x="77" y="136" text-anchor="middle" class="bit-lbl" fill="#be123c">S</text>
+  <text x="77" y="170" text-anchor="middle" class="txt-sm" fill="#be123c">符号 1 bit</text>
+
+  <!-- E bits (2 bits) -->
+  <rect x="122" y="108" width="66" height="44" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5" />
+  <text x="155" y="136" text-anchor="middle" class="bit-lbl" fill="#1d4ed8">E1</text>
+  <rect x="194" y="108" width="66" height="44" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5" />
+  <text x="227" y="136" text-anchor="middle" class="bit-lbl" fill="#1d4ed8">E0</text>
+  <line x1="126" y1="158" x2="256" y2="158" stroke="#2563eb" stroke-width="1.2" />
+  <text x="191" y="173" text-anchor="middle" class="txt-sm" fill="#1d4ed8">指数 2 bit（Bias = 1）</text>
+
+  <!-- M bit -->
+  <rect x="272" y="108" width="66" height="44" rx="7" fill="#d1fae5" stroke="#059669" stroke-width="1.5" />
+  <text x="305" y="136" text-anchor="middle" class="bit-lbl" fill="#047857">M</text>
+  <text x="305" y="170" text-anchor="middle" class="txt-sm" fill="#047857">尾数 1 bit</text>
+
+  <!-- Formula divider -->
+  <line x1="364" y1="92" x2="364" y2="174" stroke="#e2e8f0" stroke-width="1.2" />
+
+  <!-- Formula cards -->
+  <rect x="384" y="92" width="494" height="38" rx="7" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.1" />
+  <text x="398" y="115" class="badge" fill="#b45309">次正规数（E = 00）</text>
+  <text x="518" y="115" class="mono-b" fill="#78350f">(-1)^S × (0 + 0.5·M) × 2^(1 - 1)</text>
+  <text x="774" y="115" class="txt-sm" fill="#92400e">→ 0 与 ±0.5</text>
+
+  <rect x="384" y="138" width="494" height="38" rx="7" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.1" />
+  <text x="398" y="161" class="badge" fill="#1d4ed8">正规数（E = 01~11）</text>
+  <text x="526" y="161" class="mono-b" fill="#1e3a8a">(-1)^S × (1 + 0.5·M) × 2^(E - 1)</text>
+  <text x="774" y="161" class="txt-sm" fill="#1d4ed8">→ ±1.0 ~ ±6.0</text>
+
+  <!-- ==================== PANEL 2: All 8 Positive Encodings ==================== -->
+  <rect x="24" y="198" width="872" height="190" rx="10" class="panel" />
+  <text x="40" y="222" class="sec">② 正半轴 8 种编码逐一展开（S = 0；把首位 S 改成 1 即得对称的 8 个负数，共 2⁴ = 16 种）</text>
+
+  <!-- Column 1: E = 00 -->
+  <rect x="40" y="236" width="202" height="138" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2" />
+  <rect x="40" y="236" width="202" height="28" rx="8" fill="#fef3c7" />
+  <text x="141" y="255" text-anchor="middle" class="badge" fill="#92400e">E = 00（次正规，× 2⁰ = ×1）</text>
+  <rect x="52" y="274" width="178" height="38" rx="6" fill="#ffffff" stroke="#fde68a" />
+  <text x="62" y="291" class="mono-b"><tspan fill="#be123c">0</tspan> <tspan fill="#1d4ed8">00</tspan> <tspan fill="#047857">0</tspan></text>
+  <text x="122" y="291" class="mono-sm">0.0 × 1 =</text>
+  <text x="218" y="291" text-anchor="end" class="mono-b">0</text>
+  <text x="62" y="306" class="txt-sm" fill="#64748b">1 00 0 对应 -0（重复占 1 格）</text>
+
+  <rect x="52" y="320" width="178" height="44" rx="6" fill="#ffffff" stroke="#f59e0b" stroke-width="1.4" />
+  <text x="62" y="338" class="mono-b"><tspan fill="#be123c">0</tspan> <tspan fill="#1d4ed8">00</tspan> <tspan fill="#047857">1</tspan></text>
+  <text x="122" y="338" class="mono-sm">0.5 × 1 =</text>
+  <text x="218" y="338" text-anchor="end" class="mono-b" fill="#b45309">0.5</text>
+  <text x="62" y="356" class="badge" fill="#b45309">← 最小非零刻度（0.5）</text>
+
+  <!-- Column 2: E = 01 -->
+  <rect x="254" y="236" width="202" height="138" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+  <rect x="254" y="236" width="202" height="28" rx="8" fill="#e2e8f0" />
+  <text x="355" y="255" text-anchor="middle" class="badge" fill="#334155">E = 01（正规，× 2⁰ = ×1）</text>
+  <rect x="266" y="274" width="178" height="38" rx="6" fill="#ffffff" stroke="#cbd5e1" />
+  <text x="276" y="297" class="mono-b"><tspan fill="#be123c">0</tspan> <tspan fill="#1d4ed8">01</tspan> <tspan fill="#047857">0</tspan></text>
+  <text x="336" y="297" class="mono-sm">1.0 × 1 =</text>
+  <text x="432" y="297" text-anchor="end" class="mono-b">1.0</text>
+
+  <rect x="266" y="320" width="178" height="44" rx="6" fill="#ffffff" stroke="#cbd5e1" />
+  <text x="276" y="346" class="mono-b"><tspan fill="#be123c">0</tspan> <tspan fill="#1d4ed8">01</tspan> <tspan fill="#047857">1</tspan></text>
+  <text x="336" y="346" class="mono-sm">1.5 × 1 =</text>
+  <text x="432" y="346" text-anchor="end" class="mono-b">1.5</text>
+
+  <!-- Column 3: E = 10 -->
+  <rect x="468" y="236" width="202" height="138" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+  <rect x="468" y="236" width="202" height="28" rx="8" fill="#dbeafe" />
+  <text x="569" y="255" text-anchor="middle" class="badge" fill="#1d4ed8">E = 10（正规，× 2¹ = ×2）</text>
+  <rect x="480" y="274" width="178" height="38" rx="6" fill="#ffffff" stroke="#bfdbfe" />
+  <text x="490" y="297" class="mono-b"><tspan fill="#be123c">0</tspan> <tspan fill="#1d4ed8">10</tspan> <tspan fill="#047857">0</tspan></text>
+  <text x="550" y="297" class="mono-sm">1.0 × 2 =</text>
+  <text x="646" y="297" text-anchor="end" class="mono-b">2.0</text>
+
+  <rect x="480" y="320" width="178" height="44" rx="6" fill="#ffffff" stroke="#bfdbfe" />
+  <text x="490" y="346" class="mono-b"><tspan fill="#be123c">0</tspan> <tspan fill="#1d4ed8">10</tspan> <tspan fill="#047857">1</tspan></text>
+  <text x="550" y="346" class="mono-sm">1.5 × 2 =</text>
+  <text x="646" y="346" text-anchor="end" class="mono-b">3.0</text>
+
+  <!-- Column 4: E = 11 -->
+  <rect x="682" y="236" width="198" height="138" rx="8" fill="#fff1f2" stroke="#fda4af" stroke-width="1.2" />
+  <rect x="682" y="236" width="198" height="28" rx="8" fill="#ffe4e6" />
+  <text x="781" y="255" text-anchor="middle" class="badge" fill="#be123c">E = 11（无 Inf/NaN，× 2² = ×4）</text>
+  <rect x="694" y="274" width="174" height="38" rx="6" fill="#ffffff" stroke="#fecdd3" />
+  <text x="704" y="297" class="mono-b"><tspan fill="#be123c">0</tspan> <tspan fill="#1d4ed8">11</tspan> <tspan fill="#047857">0</tspan></text>
+  <text x="762" y="297" class="mono-sm">1.0 × 4 =</text>
+  <text x="856" y="297" text-anchor="end" class="mono-b">4.0</text>
+
+  <rect x="694" y="320" width="174" height="44" rx="6" fill="#ffffff" stroke="#e11d48" stroke-width="1.4" />
+  <text x="704" y="338" class="mono-b"><tspan fill="#be123c">0</tspan> <tspan fill="#1d4ed8">11</tspan> <tspan fill="#047857">1</tspan></text>
+  <text x="762" y="338" class="mono-sm">1.5 × 4 =</text>
+  <text x="856" y="338" text-anchor="end" class="mono-b" fill="#be123c">6.0</text>
+  <text x="704" y="356" class="badge" fill="#be123c">← 最大可表示值（6.0）</text>
+
+  <!-- ==================== PANEL 3: Non-uniform Number Line [-6, +6] ==================== -->
+  <rect x="24" y="400" width="872" height="148" rx="10" class="panel" />
+  <text x="40" y="424" class="sec">③ 落在数轴上的真实刻度：零附近密（步长 0.5）、两端疏（步长 2.0）</text>
+
+  <!-- Shaded step-size bands on positive half (x = 460 + 64 * val) -->
+  <!-- 0 to 2: 460..588 -->
+  <rect x="460" y="436" width="128" height="22" rx="4" fill="#d1fae5" />
+  <text x="524" y="451" text-anchor="middle" class="badge" fill="#047857">步长 0.5（密）</text>
+  <!-- 2 to 4: 588..716 -->
+  <rect x="590" y="436" width="126" height="22" rx="4" fill="#dbeafe" />
+  <text x="653" y="451" text-anchor="middle" class="badge" fill="#1d4ed8">步长 1.0（中）</text>
+  <!-- 4 to 6: 718..844 -->
+  <rect x="718" y="436" width="126" height="22" rx="4" fill="#ffe4e6" />
+  <text x="781" y="451" text-anchor="middle" class="badge" fill="#be123c">步长 2.0（疏）</text>
+
+  <!-- Symmetric note on left half -->
+  <rect x="76" y="436" width="376" height="22" rx="4" fill="#f1f5f9" />
+  <text x="264" y="451" text-anchor="middle" class="txt-sm" fill="#475569">负半轴完全对称（-6, -4, -3, -2, -1.5, -1, -0.5, -0）</text>
+
+  <!-- Axis line -->
+  <line x1="60" y1="476" x2="860" y2="476" stroke="#64748b" stroke-width="2" />
+
+  <!-- Ticks and dots: x = 460 + 64 * v -->
+  <!-- Integer & half ticks -->
+  <!-- -6 (76) -->
+  <circle cx="76" cy="476" r="5" fill="#e11d48" />
+  <text x="76" y="497" text-anchor="middle" class="mono-b" fill="#be123c">-6</text>
+  <!-- -4 (204) -->
+  <circle cx="204" cy="476" r="4.5" fill="#2563eb" />
+  <text x="204" y="497" text-anchor="middle" class="mono-sm">-4</text>
+  <!-- -3 (268) -->
+  <circle cx="268" cy="476" r="4.5" fill="#2563eb" />
+  <text x="268" y="497" text-anchor="middle" class="mono-sm">-3</text>
+  <!-- -2 (332) -->
+  <circle cx="332" cy="476" r="4.5" fill="#059669" />
+  <text x="332" y="497" text-anchor="middle" class="mono-sm">-2</text>
+  <!-- -1.5 (364) staggered slightly down -->
+  <circle cx="364" cy="476" r="4" fill="#059669" />
+  <line x1="364" y1="480" x2="364" y2="500" stroke="#94a3b8" stroke-width="1" />
+  <text x="364" y="512" text-anchor="middle" class="mono-sm">-1.5</text>
+  <!-- -1 (396) -->
+  <circle cx="396" cy="476" r="4" fill="#059669" />
+  <text x="396" y="497" text-anchor="middle" class="mono-sm">-1</text>
+  <!-- -0.5 (428) staggered down -->
+  <circle cx="428" cy="476" r="4" fill="#d97706" />
+  <line x1="428" y1="480" x2="428" y2="500" stroke="#f59e0b" stroke-width="1" />
+  <text x="428" y="512" text-anchor="middle" class="mono-sm" fill="#b45309">-0.5</text>
+  <!-- 0 (460) -->
+  <circle cx="460" cy="476" r="5.5" fill="#0f172a" />
+  <text x="460" y="497" text-anchor="middle" class="mono-b">0</text>
+  <!-- +0.5 (492) staggered down -->
+  <circle cx="492" cy="476" r="4" fill="#d97706" />
+  <line x1="492" y1="480" x2="492" y2="500" stroke="#f59e0b" stroke-width="1" />
+  <text x="492" y="512" text-anchor="middle" class="mono-sm" fill="#b45309">+0.5</text>
+  <!-- +1 (524) -->
+  <circle cx="524" cy="476" r="4" fill="#059669" />
+  <text x="524" y="497" text-anchor="middle" class="mono-sm">+1</text>
+  <!-- +1.5 (556) staggered down -->
+  <circle cx="556" cy="476" r="4" fill="#059669" />
+  <line x1="556" y1="480" x2="556" y2="500" stroke="#94a3b8" stroke-width="1" />
+  <text x="556" y="512" text-anchor="middle" class="mono-sm">+1.5</text>
+  <!-- +2 (588) -->
+  <circle cx="588" cy="476" r="4.5" fill="#059669" />
+  <text x="588" y="497" text-anchor="middle" class="mono-sm">+2</text>
+  <!-- +3 (652) -->
+  <circle cx="652" cy="476" r="4.5" fill="#2563eb" />
+  <text x="652" y="497" text-anchor="middle" class="mono-sm">+3</text>
+  <!-- +4 (716) -->
+  <circle cx="716" cy="476" r="4.5" fill="#2563eb" />
+  <text x="716" y="497" text-anchor="middle" class="mono-sm">+4</text>
+  <!-- +6 (844) -->
+  <circle cx="844" cy="476" r="5" fill="#e11d48" />
+  <text x="844" y="497" text-anchor="middle" class="mono-b" fill="#be123c">+6</text>
+
+  <!-- Bottom takeaway -->
+  <text x="460" y="538" text-anchor="middle" class="txt-sm" fill="#475569">注：绝对值小于 0.25 的数四舍五入归零，超出 ±6 会被削顶截断——所以必须靠“微块尺子”把每 16 个数尽量铺满 [-6, +6]。</text>
+</svg>

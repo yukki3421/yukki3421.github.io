@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="470" viewBox="0 0 920 470" role="img" aria-labelledby="title desc">
+  <title id="title">Jetson Thor T4000（JP 7.2.2）修复前后精度、延迟与稳态功耗实测对比</title>
+  <desc id="desc">左侧对比未修版 NVFP4、markDebug 验证版、gateup_proj PR 版与纯 FP8 的真实 LIBERO 多帧余弦相似度及合成图余弦相似度；右侧对比 PyTorch BF16、纯 FP8、markDebug 无 CUDA Graph 版和 gateup_proj 版的端到端总延迟、模型延迟及稳态整板功耗。</desc>
+  <defs>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 20px; font-weight: 700; }
+      .subtitle { font-size: 13px; fill: #475569; }
+      .panel-t { font-size: 14.5px; font-weight: 700; }
+      .lbl { font-size: 12px; font-weight: 700; fill: #334155; }
+      .sub { font-size: 11px; fill: #64748b; }
+      .mono { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 11.5px; font-weight: 700; }
+      .mono-sm { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 10.8px; fill: #475569; }
+    </style>
+  </defs>
+
+  <rect width="920" height="470" fill="#ffffff" rx="16"/>
+  <text x="28" y="36" class="title">Thor T4000（64GB / TRT 10.16.1.11）修复前后实测总览</text>
+  <text x="28" y="58" class="subtitle">所有方案统一使用同一份模型权重、固定 golden_noise.npy 与真实 LIBERO 10 帧样本（对比同机 PyTorch BF16）</text>
+
+  <!-- ================= LEFT PANEL: COSINE SIMILARITY ================= -->
+  <rect x="24" y="76" width="430" height="372" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="42" y="102" class="panel-t">1. 动作余弦相似度对比（越接近 1.000 越好）</text>
+  <text x="42" y="122" class="sub">深色条 = 真实 LIBERO 多帧均值 ｜ 浅色标注 = 合成随机图</text>
+
+  <!-- Axis baseline at x=42..434, 0.0 -> 1.0 mapped to width 340px starting at x=42 -->
+  <!-- Reference 0.99 line at x = 42 + 0.99*310 = 349 -->
+  <line x1="349" y1="138" x2="349" y2="412" stroke="#16a34a" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="349" y="428" class="mono-sm" text-anchor="middle" fill="#15803d">0.99 达标线</text>
+
+  <!-- Row 1: Unfixed FP8+NVFP4 -->
+  <text x="42" y="156" class="lbl" fill="#be123c">未修 FP8 + NVFP4（17 层撞哈希）</text>
+  <rect x="42" y="165" width="310" height="24" rx="5" fill="#e2e8f0"/>
+  <rect x="42" y="165" width="210" height="24" rx="5" fill="#f43f5e"/>
+  <text x="258" y="182" class="mono" fill="#be123c">0.6764</text>
+  <text x="42" y="204" class="mono-sm" fill="#be123c">合成图：-0.5866（方向反转） ｜ MAE 0.196</text>
+
+  <!-- Row 2: markDebug fix -->
+  <text x="42" y="232" class="lbl">--markDebug 验证版（无 CUDA Graph）</text>
+  <rect x="42" y="241" width="310" height="24" rx="5" fill="#e2e8f0"/>
+  <rect x="42" y="241" width="309.8" height="24" rx="5" fill="#f59e0b"/>
+  <text x="360" y="258" class="mono" fill="#b45309">0.99942</text>
+  <text x="42" y="280" class="mono-sm">合成图：+0.99722 ｜ 10 帧 MAE 0.0133</text>
+
+  <!-- Row 3: gateup_proj PR fix -->
+  <text x="42" y="308" class="lbl" fill="#15803d">gateup_proj PR 版（保留 CUDA Graph）</text>
+  <rect x="42" y="317" width="310" height="24" rx="5" fill="#e2e8f0"/>
+  <rect x="42" y="317" width="309.8" height="24" rx="5" fill="#16a34a"/>
+  <text x="360" y="334" class="mono" fill="#15803d">0.99938</text>
+  <text x="42" y="356" class="mono-sm" fill="#15803d">合成图：+0.99852（超官方 0.9946） ｜ MAE 0.0141</text>
+
+  <!-- Row 4: Pure FP8 -->
+  <text x="42" y="382" class="lbl">TRT 纯 FP8（对照基准）</text>
+  <rect x="42" y="391" width="310" height="24" rx="5" fill="#e2e8f0"/>
+  <rect x="42" y="391" width="309.9" height="24" rx="5" fill="#2563eb"/>
+  <text x="360" y="408" class="mono" fill="#1d4ed8">0.99958</text>
+
+  <!-- ================= RIGHT PANEL: LATENCY & POWER ================= -->
+  <rect x="466" y="76" width="430" height="372" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="484" y="102" class="panel-t">2. LIBERO 端到端总延迟与稳态功耗（越低越好）</text>
+  <text x="484" y="122" class="sub">条宽按 0~170 ms 等比绘制，右侧标注 FPS 与实测整板功耗</text>
+
+  <!-- Scale: 170 ms = 270 px -> 1.588 px/ms, start x=484 -->
+
+  <!-- Row 1: PyTorch BF16 (158.28 ms) -->
+  <text x="484" y="156" class="lbl">PyTorch BF16（新机基准）</text>
+  <rect x="484" y="165" width="251" height="24" rx="5" fill="#94a3b8"/>
+  <text x="742" y="182" class="mono" fill="#334155">158.3 ms</text>
+  <text x="484" y="204" class="mono-sm">6.32 FPS ｜ 模型 150.1 ms ｜ 7.0 GB ｜ ~45 W</text>
+
+  <!-- Row 2: markDebug (90.90 ms) -->
+  <text x="484" y="232" class="lbl">--markDebug 验证版（禁用 Graph 变慢）</text>
+  <rect x="484" y="241" width="144" height="24" rx="5" fill="#f59e0b"/>
+  <text x="636" y="258" class="mono" fill="#b45309">90.9 ms (11.0 FPS)</text>
+  <text x="484" y="280" class="mono-sm">模型 85.0 ms ｜ 2.7 GB ｜ 46.6 W / 57.9 °C</text>
+
+  <!-- Row 3: Pure FP8 (75.81 ms) -->
+  <text x="484" y="308" class="lbl">TRT 纯 FP8（CUDA Graph）</text>
+  <rect x="484" y="317" width="120" height="24" rx="5" fill="#2563eb"/>
+  <text x="612" y="334" class="mono" fill="#1d4ed8">75.8 ms (13.2 FPS)</text>
+  <text x="484" y="356" class="mono-sm">模型 70.7 ms ｜ 3.5 GB ｜ 62.1 W / 62.6 °C</text>
+
+  <!-- Row 4: gateup_proj PR fix (63.54 ms) -->
+  <text x="484" y="382" class="lbl" fill="#15803d">gateup_proj PR 版（CUDA Graph）</text>
+  <rect x="484" y="391" width="101" height="24" rx="5" fill="#16a34a"/>
+  <text x="593" y="408" class="mono" fill="#15803d">63.5 ms (15.7 FPS)</text>
+  <text x="484" y="430" class="mono-sm" fill="#15803d">合成图 59.6 ms ｜ 2.7 GB ｜ 57.5 W / 60.9 °C</text>
+</svg>

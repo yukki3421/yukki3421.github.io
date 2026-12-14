@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="650" viewBox="0 0 920 650" role="img" aria-labelledby="title desc">
+  <title id="title">Thor T4000 上 FP8 + NVFP4 精度异常的六步控制变量排查链路</title>
+  <desc id="desc">展示从合成图 -0.5866 / 真图 0.6764 现象出发，依次通过纯 FP8 对照、PyTorch 假量化、单层 TRT 验证、18 层 Prefix 逐层输出对比和 69 个 Dyna 内核哈希审计，最终锁定 17 层 __myl_FcMulDyna 缓存哈希冲突的完整定位路径。</desc>
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#16a34a"/>
+    </marker>
+    <marker id="arr-red" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#e11d48"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #172b3a; }
+      .title { font-size: 20px; font-weight: 700; }
+      .subtitle { font-size: 13px; fill: #475569; }
+      .step-num { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+      .box-t { font-size: 13.5px; font-weight: 700; }
+      .box-s { font-size: 11.8px; fill: #334155; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "Noto Sans CJK SC", monospace; font-size: 11.5px; fill: #1e293b; }
+      .tag-ok { font-size: 11.5px; font-weight: 700; fill: #15803d; }
+      .tag-bad { font-size: 11.5px; font-weight: 700; fill: #be123c; }
+      .edge { fill: none; stroke: #475569; stroke-width: 1.8; marker-end: url(#arr); }
+      .edge-ok { fill: none; stroke: #16a34a; stroke-width: 1.6; stroke-dasharray: 5 3; marker-end: url(#arr-green); }
+      .edge-bad { fill: none; stroke: #e11d48; stroke-width: 1.8; marker-end: url(#arr-red); }
+    </style>
+  </defs>
+
+  <rect width="920" height="650" fill="#ffffff" rx="16"/>
+  <text x="28" y="36" class="title">从 0.6764 到定位编译器 Bug：六步控制变量排查链路</text>
+  <text x="28" y="58" class="subtitle">左侧主线逐步缩小怀疑范围，右侧绿框列出每一步已排除的环节（避免在错误方向上反复试错）</text>
+
+  <!-- Symptom Header Box -->
+  <rect x="28" y="76" width="532" height="58" rx="10" fill="#fff1f2" stroke="#f43f5e" stroke-width="1.8"/>
+  <text x="44" y="99" class="box-t" fill="#be123c">初始现象（Thor T4000 / JP 7.2.2 / TensorRT 10.16.1.11）</text>
+  <text x="44" y="121" class="box-s">FP8 + NVFP4 引擎速度 57.2 ms，但合成图余弦 -0.5866、真实 LIBERO 5 帧均值仅 0.6764</text>
+
+  <rect x="596" y="76" width="296" height="58" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4"/>
+  <text x="612" y="99" class="box-t" fill="#334155">排查原则：每次只切一个变量</text>
+  <text x="612" y="121" class="box-s">先把问题切到“算法 / ONNX / TRT”哪一段</text>
+
+  <!-- Step 1 -->
+  <path d="M294 134 V154" class="edge"/>
+  <rect x="28" y="156" width="532" height="62" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+  <circle cx="52" cy="187" r="13" fill="#2563eb"/>
+  <text x="52" y="191" class="step-num">1</text>
+  <text x="76" y="179" class="box-t">权重完整性 + 关闭 --enable_llm_nvfp4 跑纯 FP8 对照</text>
+  <text x="76" y="201" class="mono">MISSING keys = 0 ｜ 纯 FP8 10 帧均值 Cosine = 0.99958 (MAE 0.010)</text>
+
+  <path d="M560 187 H594" class="edge-ok"/>
+  <rect x="596" y="156" width="296" height="62" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.4"/>
+  <text x="612" y="179" class="tag-ok">排除：权重、数据预处理、FP8 与 TRT 主干</text>
+  <text x="612" y="201" class="box-s">问题 100% 限定在 NVFP4（4-bit）分支内</text>
+
+  <!-- Step 2 -->
+  <path d="M294 218 V238" class="edge"/>
+  <rect x="28" y="240" width="532" height="62" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+  <circle cx="52" cy="271" r="13" fill="#2563eb"/>
+  <text x="52" y="275" class="step-num">2</text>
+  <text x="76" y="263" class="box-t">PyTorch 假量化模拟（开 NVFP4，不走 ONNX / 2DQ / TRT）</text>
+  <text x="76" y="285" class="mono">同 5 帧 LIBERO 均值 Cosine = 0.99939 (0.9992 ~ 0.9995)</text>
+
+  <path d="M560 271 H594" class="edge-ok"/>
+  <rect x="596" y="240" width="296" height="62" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.4"/>
+  <text x="612" y="263" class="tag-ok">排除：校准集漂移与 NVFP4 算法本身</text>
+  <text x="612" y="285" class="box-s">掉点只发生在 ONNX 2DQ 导出或 TRT 编译期</text>
+
+  <!-- Step 3 -->
+  <path d="M294 302 V322" class="edge"/>
+  <rect x="28" y="324" width="532" height="62" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+  <circle cx="52" cy="355" r="13" fill="#2563eb"/>
+  <text x="52" y="359" class="step-num">3</text>
+  <text x="76" y="347" class="box-t">反算 ONNX 全部 121 层 FP4 权重 + 真实激活单拆单层跑 TRT</text>
+  <text x="76" y="369" class="mono">121 层权重余弦全 >= 0.99 ｜ 单拆 L1/L15/L16 MLP 跑 TRT 达 0.991~0.996</text>
+
+  <path d="M560 355 H594" class="edge-ok"/>
+  <rect x="596" y="324" width="296" height="62" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.4"/>
+  <text x="612" y="347" class="tag-ok">排除：ModelOpt 权重打包与单层算子 Bug</text>
+  <text x="612" y="369" class="box-s">同一层“单跑对、放整网错” → 指向跨层干扰</text>
+
+  <!-- Step 4 -->
+  <path d="M294 386 V406" class="edge"/>
+  <rect x="28" y="408" width="532" height="62" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.6"/>
+  <circle cx="52" cy="439" r="13" fill="#d97706"/>
+  <text x="52" y="443" class="step-num">4</text>
+  <text x="76" y="431" class="box-t">18 层 Prefix 逐层输出对比（整网 TRT vs 纯 FP8 / FP16）</text>
+  <text x="76" y="453" class="mono">L0 正常(0.999) → L1 MLP 降 34% → L15 放大 4.35x → L16 溢出 8 个 +inf</text>
+
+  <path d="M560 439 H594" class="edge"/>
+  <rect x="596" y="408" width="296" height="62" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.4"/>
+  <text x="612" y="431" class="box-t" fill="#b45309">缩小范围：Gemma 2B MLP down_proj</text>
+  <text x="612" y="453" class="box-s">相同输入下，整网 L1 norm_r=0.658，单跑为 1.021</text>
+
+  <!-- Step 5 -->
+  <path d="M294 470 V490" class="edge-bad"/>
+  <rect x="28" y="492" width="532" height="64" rx="10" fill="#fff1f2" stroke="#f43f5e" stroke-width="1.8"/>
+  <circle cx="52" cy="524" r="13" fill="#e11d48"/>
+  <text x="52" y="528" class="step-num">5</text>
+  <text x="76" y="514" class="box-t" fill="#be123c">扫描全引擎 69 个 TRT_FP4DynamicQuantize 内核缓存哈希</text>
+  <text x="76" y="536" class="mono">50 个独立 Dyna 各用各的哈希；唯独 17 层 __myl_FcMulDyna 全撞同一哈希!</text>
+
+  <path d="M560 524 H594" class="edge-bad"/>
+  <rect x="596" y="492" width="296" height="64" rx="10" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5"/>
+  <text x="612" y="514" class="tag-bad">锁定根因：Myelin 缓存哈希冲突</text>
+  <text x="612" y="536" class="mono">0x8560934d59327f7468366f355d93626d</text>
+
+  <!-- Step 6 -->
+  <path d="M294 556 V574" class="edge"/>
+  <rect x="28" y="576" width="864" height="54" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8"/>
+  <circle cx="52" cy="603" r="13" fill="#1d4ed8"/>
+  <text x="52" y="607" class="step-num">6</text>
+  <text x="76" y="598" class="box-t" fill="#1e40af">独立验证与复现：纯合成 2 分支 4 组对照证实漏算 alpha_fc / s_dyna（已提 NVIDIA/TensorRT#5012）</text>
+  <text x="76" y="618" class="box-s">最终通过合并 LLM gate_proj + up_proj → gateup_proj + Slice 绕开融合核，恢复 0.99938 精度并保留 CUDA Graph</text>
+</svg>
