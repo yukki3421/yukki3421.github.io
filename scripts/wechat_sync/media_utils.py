@@ -139,7 +139,8 @@ def render_latex_to_png(tex: str, display: bool, cache_dir: Path) -> bytes:
     math_cache = cache_dir / "math"
     math_cache.mkdir(parents=True, exist_ok=True)
     cleaned = tex.strip()
-    key = hashlib.sha256(f"v2:{'D' if display else 'I'}:{cleaned}".encode("utf-8")).hexdigest()
+    ver = "v3" if any(ord(c) > 127 for c in cleaned) else "v2"
+    key = hashlib.sha256(f"{ver}:{'D' if display else 'I'}:{cleaned}".encode("utf-8")).hexdigest()
     cache_path = math_cache / f"{key}.png"
     if cache_path.exists():
         return cache_path.read_bytes()
@@ -155,7 +156,16 @@ def render_latex_to_png(tex: str, display: bool, cache_dir: Path) -> bytes:
         resp.raise_for_status()
         if b"<svg" in resp.content[:512]:
             scale = 2.6 if display else 2.0
-            raw_png = rasterize_svg_bytes(resp.content, scale=scale)
+            svg_bytes = resp.content
+            if b"<text" in svg_bytes:
+                svg_str = svg_bytes.decode("utf-8", errors="ignore")
+                svg_str = re.sub(
+                    r"<text([^>]*)>",
+                    lambda m: '<text' + re.sub(r'\sfont-family="[^"]*"', '', m.group(1)) + ' font-family="Noto Sans CJK SC">',
+                    svg_str,
+                )
+                svg_bytes = svg_str.encode("utf-8")
+            raw_png = rasterize_svg_bytes(svg_bytes, scale=scale)
     except Exception:
         raw_png = None
 
