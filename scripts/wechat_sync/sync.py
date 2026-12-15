@@ -194,6 +194,7 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="即使文章未修改也强制重新同步")
     parser.add_argument("--new", action="store_true", help="强制创建新草稿（不更新已有草稿 media_id）")
     parser.add_argument("--preview", action="store_true", help="仅本地渲染 HTML 预览文件，不调用微信 API")
+    parser.add_argument("--cover", default="", help="手动指定封面图片路径（覆盖自动封面）")
     parser.add_argument("--author", default=os.getenv("WECHAT_AUTHOR", "Yukki"), help="公众号文章作者名（最多 8 字）")
     parser.add_argument(
         "--account-name",
@@ -264,7 +265,7 @@ def main() -> None:
         )
 
         cover_bytes, cover_fname = build_cover_image(
-            source_path=rendered.cover_candidate,
+            source_path=Path(args.cover).resolve() if args.cover else rendered.cover_candidate,
             title=rendered.title,
             account_name=args.account_name,
             subtitle=rendered.digest,
