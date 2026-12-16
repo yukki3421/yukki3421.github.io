@@ -6,6 +6,7 @@ title = "yukki3421"
 theme = "PaperMod"
 
 enableRobotsTXT = true
+hasCJKLanguage = true
 buildDrafts = false
 buildFuture = false
 buildExpired = false
@@ -69,6 +70,13 @@ buildExpired = false
     name = "搜索"
     url = "/search/"
     weight = 40
+
+# /posts 下的每个子专栏目录页统一使用 layouts/column.html
+[[cascade]]
+  layout = "column"
+  [cascade.target]
+    kind = "section"
+    path = "{/posts/*,/posts/*/**}"
 
 [outputs]
   home = ["HTML", "RSS", "JSON"]

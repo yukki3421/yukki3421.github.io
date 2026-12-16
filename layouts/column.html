@@ -1,0 +1,104 @@
+{{- define "main" }}
+{{- /* 专栏 / 系列目录页：由 config.toml 中的 cascade 自动应用到 /posts 下的所有子专栏。 */}}
+{{- /* 按发布时间升序；同一天发布的文章再按文件路径（01-、02- 前缀）排序 */}}
+{{- $pages := sort (sort .RegularPagesRecursive "File.Path") "Date" }}
+{{- $planned := .Params.planned | default slice }}
+{{- $latest := index $pages.Reverse 0 }}
+{{- $minutes := 0 }}
+{{- range $pages }}{{ $minutes = add $minutes .ReadingTime }}{{ end }}
+
+<article class="column-page">
+  <header class="column-hero">
+    {{- partial "breadcrumbs.html" . }}
+    <p class="column-eyebrow">专栏 · Series</p>
+    <h1>{{ .Title }}</h1>
+    {{- with .Description }}
+    <p class="column-lead">{{ . | markdownify }}</p>
+    {{- end }}
+    {{- with .Params.intro }}
+    <div class="column-intro">{{ . | $.Page.RenderString (dict "display" "block") }}</div>
+    {{- end }}
+    <dl class="column-stats">
+      <div>
+        <dt>已发布</dt>
+        <dd>{{ len $pages }}<small> 篇</small></dd>
+      </div>
+      {{- with $planned }}
+      <div>
+        <dt>规划中</dt>
+        <dd>{{ len . }}<small> 篇</small></dd>
+      </div>
+      {{- end }}
+      {{- if gt $minutes 0 }}
+      <div>
+        <dt>总阅读</dt>
+        <dd>{{ $minutes }}<small> 分钟</small></dd>
+      </div>
+      {{- end }}
+      {{- with $latest }}
+      <div>
+        <dt>最近更新</dt>
+        <dd><time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006.01.02" }}</time></dd>
+      </div>
+      {{- end }}
+    </dl>
+    {{- with index $pages 0 }}
+    <div class="column-actions">
+      <a class="column-primary" href="{{ .RelPermalink }}">从第一篇开始读</a>
+      {{- if gt (len $pages) 1 }}
+      <a class="column-secondary" href="{{ $latest.RelPermalink }}">阅读最新一篇</a>
+      {{- end }}
+    </div>
+    {{- end }}
+  </header>
+
+  <section class="column-section" aria-labelledby="column-toc-title">
+    <header class="column-section-heading">
+      <h2 id="column-toc-title">文章目录</h2>
+      <span>按发布时间排序</span>
+    </header>
+    <ol class="column-list">
+      {{- range $i, $p := $pages }}
+      <li class="column-item">
+        <span class="column-index" aria-hidden="true">{{ printf "%02d" (add $i 1) }}</span>
+        <div class="column-body">
+          <h3><a href="{{ $p.RelPermalink }}">{{ $p.Title }}</a></h3>
+          {{- $desc := $p.Description | default ($p.Summary | plainify | htmlUnescape) }}
+          {{- with $desc }}
+          <p class="column-desc">{{ . | plainify | htmlUnescape }}</p>
+          {{- end }}
+          <div class="column-meta">
+            <time datetime="{{ $p.Date.Format "2006-01-02" }}">{{ $p.Date.Format "2006-01-02" }}</time>
+            <span>约 {{ $p.ReadingTime }} 分钟</span>
+            {{- with first 4 ($p.GetTerms "tags") }}
+            <ul class="column-tags" aria-label="标签">
+              {{- range . }}
+              <li><a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a></li>
+              {{- end }}
+            </ul>
+            {{- end }}
+          </div>
+        </div>
+      </li>
+      {{- end }}
+      {{- range $j, $item := $planned }}
+      <li class="column-item column-item-planned">
+        <span class="column-index" aria-hidden="true">{{ printf "%02d" (add (len $pages) (add $j 1)) }}</span>
+        <div class="column-body">
+          <span class="column-badge">规划中</span>
+          <p class="column-planned-text">{{ $item | markdownify }}</p>
+        </div>
+      </li>
+      {{- end }}
+    </ol>
+  </section>
+
+  {{- if .Content }}
+  <div class="column-content post-content md-content">
+    {{- if not (.Param "disableAnchoredHeadings") }}
+    {{- partial "anchored_headings.html" .Content -}}
+    {{- else }}{{ .Content }}{{ end }}
+  </div>
+  {{- end }}
+</article>
+{{- end }}{{- /* end main */ -}}
